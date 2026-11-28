@@ -19,6 +19,8 @@
 
 #include <adwaita.h>
 
+#include "stamp-account-manager.h"
+
 #pragma once
 
 G_BEGIN_DECLS
@@ -31,6 +33,10 @@ G_DECLARE_FINAL_TYPE (StampMailView, stamp_mail_view, STAMP, MAIL_VIEW, AdwBreak
 
 GtkWidget *
 stamp_mail_view_new (void);
+
+void
+stamp_mail_view_set_account_manager (StampMailView       *self,
+                                     StampAccountManager *manager);
 
 void
 stamp_mail_view_search_contact (StampMailView *self,

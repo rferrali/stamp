@@ -21,6 +21,7 @@
 
 #include <adwaita.h>
 
+#include "stamp-account-manager.h"
 #include "stamp-collection-item.h"
 #include "stamp-conversation-list.h"
 
@@ -32,6 +33,10 @@ G_DECLARE_FINAL_TYPE (StampFolderList, stamp_folder_list, STAMP, FOLDER_LIST, Ad
 
 GtkWidget *
 stamp_folder_list_new (void);
+
+void
+stamp_folder_list_set_account_manager (StampFolderList     *self,
+                                       StampAccountManager *manager);
 
 void
 stamp_folder_list_unselect (StampFolderList *self);

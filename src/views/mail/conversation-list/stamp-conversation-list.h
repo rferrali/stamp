@@ -22,6 +22,7 @@
 #include <adwaita.h>
 #include <camel/camel.h>
 
+#include "stamp-account-manager.h"
 #include "stamp-account.h"
 #include "stamp-collection-item.h"
 #include "stamp-conversation-item.h"
@@ -34,6 +35,10 @@ G_DECLARE_FINAL_TYPE (StampConversationList, stamp_conversation_list, STAMP, CON
 
 GtkWidget *
 stamp_conversation_list_new (void);
+
+void
+stamp_conversation_list_set_account_manager (StampConversationList *self,
+                                             StampAccountManager   *manager);
 
 void
 stamp_conversation_list_load_folder (StampConversationList *self,

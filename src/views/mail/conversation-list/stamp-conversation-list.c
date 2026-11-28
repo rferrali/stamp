@@ -107,6 +107,7 @@ struct _StampConversationList {
   gchar *restore_uid;
   GMenuModel *context_menu_model;
 
+  StampAccountManager *account_manager;
   StampAccount *account;
   CamelFolder *folder;
   StampFolderWatcher *folder_watcher;
@@ -1492,7 +1493,6 @@ stamp_conversation_list_get_selected_account (StampConversationList *self)
 {
   StampConversationItem *item;
   const gchar *service_uid;
-  StampSession *session;
 
   if (!self->is_collection)
     return self->account;
@@ -1505,16 +1505,16 @@ stamp_conversation_list_get_selected_account (StampConversationList *self)
   if (!service_uid)
     return NULL;
 
-  session = stamp_session_get_default ();
+  if (!self->account_manager)
+    return NULL;
 
-  return stamp_account_manager_find_by_mail_uid (stamp_session_get_account_manager (session), service_uid);
+  return stamp_account_manager_find_by_mail_uid (self->account_manager, service_uid);
 }
 
 static StampAccount *
 get_item_account (StampConversationList *self,
                   StampConversationItem *item)
 {
-  StampSession *session;
   const gchar *service_uid;
 
   if (!self->is_collection)
@@ -1524,9 +1524,10 @@ get_item_account (StampConversationList *self,
   if (!service_uid)
     return NULL;
 
-  session = stamp_session_get_default ();
+  if (!self->account_manager)
+    return NULL;
 
-  return stamp_account_manager_find_by_mail_uid (stamp_session_get_account_manager (session), service_uid);
+  return stamp_account_manager_find_by_mail_uid (self->account_manager, service_uid);
 }
 
 static void
@@ -2389,6 +2390,7 @@ stamp_conversation_list_dispose (GObject *object)
   g_clear_pointer (&self->thread_cache, g_hash_table_unref);
   g_clear_pointer (&self->folders, g_hash_table_unref);
   g_clear_list (&self->moved_messages, g_object_unref);
+  g_clear_object (&self->account_manager);
   g_clear_object (&self->account);
   g_clear_object (&self->folder);
   if (self->collection)
@@ -3055,6 +3057,16 @@ stamp_conversation_list_init (StampConversationList *self)
   self->selected = gtk_bitset_new_empty ();
   self->anchor_position = 0;
   self->bound_list_items = g_hash_table_new (g_direct_hash, g_direct_equal);
+}
+
+void
+stamp_conversation_list_set_account_manager (StampConversationList *self,
+                                             StampAccountManager   *manager)
+{
+  g_return_if_fail (STAMP_IS_CONVERSATION_LIST (self));
+  g_return_if_fail (STAMP_IS_ACCOUNT_MANAGER (manager));
+
+  g_set_object (&self->account_manager, manager);
 }
 
 GtkWidget *

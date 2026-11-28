@@ -289,6 +289,8 @@ stamp_window_constructed (GObject *object)
 
   G_OBJECT_CLASS (stamp_window_parent_class)->constructed (object);
 
+  stamp_mail_view_set_account_manager (self->mail_view, stamp_session_get_account_manager (self->session));
+
 #ifdef HAVE_CALENDAR
   calendar_view = stamp_calendar_view_new (stamp_session_get_account_manager (self->session));
   g_object_set (calendar_view, "stack", self->main_view_stack, NULL);

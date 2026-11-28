@@ -35,6 +35,7 @@
 struct _StampFolderList {
   AdwBin parent_instance;
 
+  StampAccountManager *account_manager;
   GtkCustomSorter *sorter;
   GtkSortListModel *sort_list_model;
   GtkSingleSelection *selection;
@@ -888,6 +889,7 @@ stamp_folder_list_dispose (GObject *object)
 
   g_clear_handle_id (&self->expand_handler, g_source_remove);
   g_clear_pointer (&self->expand_queue, g_ptr_array_unref);
+  g_clear_object (&self->account_manager);
   g_clear_object (&self->collection);
   g_clear_object (&self->collection_group);
 
@@ -930,9 +932,7 @@ stamp_folder_list_class_init (StampFolderListClass *klass)
 static void
 stamp_folder_list_init (StampFolderList *self)
 {
-  StampSession *session = NULL;
   GtkTreeListModel *tree;
-  GList *accounts;
 
   gtk_widget_init_template (GTK_WIDGET (self));
 
@@ -941,9 +941,6 @@ stamp_folder_list_init (StampFolderList *self)
 
   gtk_sort_list_model_set_model (GTK_SORT_LIST_MODEL (self->sort_list_model), G_LIST_MODEL (tree));
   gtk_custom_sorter_set_sort_func (self->sorter, folders_sorter, self, NULL);
-
-  session = stamp_session_get_default ();
-  g_signal_connect_object (stamp_session_get_account_manager (session), "items-changed", G_CALLBACK (on_accounts_items_changed), self, G_CONNECT_DEFAULT);
 
   self->expand_queue = g_ptr_array_new_with_free_func (g_object_unref);
 
@@ -957,16 +954,6 @@ stamp_folder_list_init (StampFolderList *self)
   g_list_store_append (stamp_item_get_list_store (self->collection_group), STAMP_ITEM (self->collection));
 
   g_list_store_append (self->list_store, self->collection_group);
-
-  for (accounts = stamp_account_manager_get_accounts (stamp_session_get_account_manager (session)); accounts; accounts = accounts->next) {
-    StampAccount *account = STAMP_ACCOUNT (accounts->data);
-    StampMailService *mail_service = stamp_account_get_mail_service (account);
-
-    if (!mail_service || !stamp_mail_service_get_enabled (mail_service))
-      continue;
-
-    on_stamp_folder_list_account_added (G_OBJECT (session), account, self);
-  }
 
   update_collection_visibility (self);
 
@@ -983,4 +970,30 @@ void
 stamp_folder_list_unselect (StampFolderList *self)
 {
   gtk_selection_model_unselect_all (GTK_SELECTION_MODEL (self->selection));
+}
+
+void
+stamp_folder_list_set_account_manager (StampFolderList     *self,
+                                       StampAccountManager *manager)
+{
+  GList *accounts;
+
+  g_return_if_fail (STAMP_IS_FOLDER_LIST (self));
+  g_return_if_fail (STAMP_IS_ACCOUNT_MANAGER (manager));
+  g_return_if_fail (!self->account_manager);
+
+  self->account_manager = g_object_ref (manager);
+  g_signal_connect_object (manager, "items-changed", G_CALLBACK (on_accounts_items_changed), self, G_CONNECT_DEFAULT);
+
+  for (accounts = stamp_account_manager_get_accounts (manager); accounts; accounts = accounts->next) {
+    StampAccount *account = STAMP_ACCOUNT (accounts->data);
+    StampMailService *mail_service = stamp_account_get_mail_service (account);
+
+    if (!mail_service || !stamp_mail_service_get_enabled (mail_service))
+      continue;
+
+    on_stamp_folder_list_account_added (G_OBJECT (manager), account, self);
+  }
+
+  update_collection_visibility (self);
 }

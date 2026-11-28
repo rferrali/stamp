@@ -804,6 +804,16 @@ stamp_mail_view_init (StampMailView *self)
   stamp_scheduler_init ();
 }
 
+void
+stamp_mail_view_set_account_manager (StampMailView       *self,
+                                     StampAccountManager *manager)
+{
+  g_return_if_fail (STAMP_IS_MAIL_VIEW (self));
+
+  stamp_folder_list_set_account_manager (self->folder_list, manager);
+  stamp_conversation_list_set_account_manager (self->conversation_list, manager);
+}
+
 GtkWidget *
 stamp_mail_view_new (void)
 {
