@@ -1,6 +1,8 @@
 #include <adwaita.h>
 #include <gtk/gtk.h>
 
+#include "stamp-account-manager.h"
+
 #pragma once
 
 G_BEGIN_DECLS
@@ -11,6 +13,10 @@ G_DECLARE_FINAL_TYPE (StampContactView, stamp_contact_view, STAMP, CONTACT_VIEW,
 
 GtkWidget *
 stamp_contact_view_new (void);
+
+void
+stamp_contact_view_set_account_manager (StampContactView    *self,
+                                        StampAccountManager *manager);
 
 void
 stamp_contact_view_show_contact (StampContactView *self,

@@ -290,6 +290,7 @@ stamp_window_constructed (GObject *object)
   G_OBJECT_CLASS (stamp_window_parent_class)->constructed (object);
 
   stamp_mail_view_set_account_manager (self->mail_view, stamp_session_get_account_manager (self->session));
+  stamp_contact_view_set_account_manager (self->contact_view, stamp_session_get_account_manager (self->session));
 
 #ifdef HAVE_CALENDAR
   calendar_view = stamp_calendar_view_new (stamp_session_get_account_manager (self->session));

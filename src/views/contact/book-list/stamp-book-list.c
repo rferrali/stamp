@@ -312,12 +312,9 @@ books_sorter (gconstpointer a,
 static void
 stamp_book_list_init (StampBookList *self)
 {
-  StampSession *session = NULL;
   GtkTreeListModel *tree;
 
   gtk_widget_init_template (GTK_WIDGET (self));
-
-  session = stamp_session_get_default ();
 
   self->list_store = g_list_store_new (STAMP_TYPE_ITEM);
   tree = gtk_tree_list_model_new (G_LIST_MODEL (self->list_store), FALSE, TRUE, get_child, g_object_ref (self), g_object_unref);
@@ -325,11 +322,19 @@ stamp_book_list_init (StampBookList *self)
   gtk_sort_list_model_set_model (GTK_SORT_LIST_MODEL (self->sort_list_model), G_LIST_MODEL (tree));
   gtk_custom_sorter_set_sort_func (GTK_CUSTOM_SORTER (self->sorter), books_sorter, NULL, NULL);
 
-  g_signal_connect_object (stamp_session_get_account_manager (session), "items-changed", G_CALLBACK (on_accounts_items_changed), self, G_CONNECT_DEFAULT);
-
   self->settings = g_settings_new ("org.tabos.stamp.contacts");
 
   self->account_table = g_hash_table_new_full (g_direct_hash, g_direct_equal, g_object_unref, g_object_unref);
+}
+
+void
+stamp_book_list_set_account_manager (StampBookList       *self,
+                                     StampAccountManager *manager)
+{
+  g_return_if_fail (STAMP_IS_BOOK_LIST (self));
+  g_return_if_fail (STAMP_IS_ACCOUNT_MANAGER (manager));
+
+  g_signal_connect_object (manager, "items-changed", G_CALLBACK (on_accounts_items_changed), self, G_CONNECT_DEFAULT);
 }
 
 void

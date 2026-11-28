@@ -244,6 +244,16 @@ stamp_contact_view_init (StampContactView *self)
   g_signal_connect_swapped (self->mobile_osv, "notify::show-sidebar", G_CALLBACK (on_sidebar_visibility_changed), self);
 }
 
+void
+stamp_contact_view_set_account_manager (StampContactView    *self,
+                                        StampAccountManager *manager)
+{
+  g_return_if_fail (STAMP_IS_CONTACT_VIEW (self));
+
+  stamp_book_list_set_account_manager (STAMP_BOOK_LIST (self->book_list), manager);
+  stamp_contact_details_set_account_manager (STAMP_CONTACT_DETAILS (self->contact_details), manager);
+}
+
 GtkWidget *
 stamp_contact_view_new (void)
 {

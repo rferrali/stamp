@@ -1,5 +1,5 @@
 /*
- * Copyright 2025 Jan-Michael Brummer
+ * Copyright 2025-2026 Jan-Michael Brummer
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -23,6 +23,7 @@
 #include <gtk/gtk.h>
 #include <libebook/libebook.h>
 
+#include "stamp-account-manager.h"
 #include "stamp-account.h"
 #include "stamp-contact-item.h"
 
@@ -30,6 +31,10 @@ G_BEGIN_DECLS
 
 #define STAMP_TYPE_CONTACT_DETAILS (stamp_contact_details_get_type ())
 G_DECLARE_FINAL_TYPE (StampContactDetails, stamp_contact_details, STAMP, CONTACT_DETAILS, GtkBox);
+
+void
+stamp_contact_details_set_account_manager (StampContactDetails *self,
+                                           StampAccountManager *manager);
 
 void
 stamp_contact_details_show (StampContactDetails *self,

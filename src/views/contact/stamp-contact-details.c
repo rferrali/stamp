@@ -42,6 +42,7 @@ struct _StampContactDetails {
 
   EContact *contact;
   EClient *source_client;
+  StampAccountManager *account_manager;
   gboolean copying;
 
   GCancellable *cancellable;
@@ -178,7 +179,7 @@ on_copy_contact (GtkButton *button,
   StampContactDetails *self = STAMP_CONTACT_DETAILS (user_data);
   g_autoptr (CopySelection) selection = NULL;
   g_autoptr (GtkStringList) names = gtk_string_list_new (NULL);
-  GList *accounts = stamp_account_manager_get_accounts (stamp_session_get_account_manager (stamp_session_get_default ()));
+  GList *accounts = self->account_manager ? stamp_account_manager_get_accounts (self->account_manager) : NULL;
   AdwDialog *dialog;
   GtkWidget *list;
   const gchar *source_uid;
@@ -256,6 +257,7 @@ stamp_contact_details_dispose (GObject *object)
   g_clear_object (&self->cancellable);
   g_clear_object (&self->contact);
   g_clear_object (&self->source_client);
+  g_clear_object (&self->account_manager);
 
   gtk_widget_dispose_template (GTK_WIDGET (self), STAMP_TYPE_CONTACT_DETAILS);
 
@@ -396,6 +398,16 @@ add_org_row (GtkWidget   *list_box,
   adw_preferences_row_set_title (ADW_PREFERENCES_ROW (row), markup);
   adw_action_row_set_subtitle (ADW_ACTION_ROW (row), type);
   gtk_list_box_append (GTK_LIST_BOX (list_box), row);
+}
+
+void
+stamp_contact_details_set_account_manager (StampContactDetails *self,
+                                           StampAccountManager *manager)
+{
+  g_return_if_fail (STAMP_IS_CONTACT_DETAILS (self));
+  g_return_if_fail (STAMP_IS_ACCOUNT_MANAGER (manager));
+
+  g_set_object (&self->account_manager, manager);
 }
 
 void
