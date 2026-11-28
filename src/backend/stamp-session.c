@@ -173,7 +173,7 @@ stamp_session_init (StampSession *self)
 
   g_application_mark_busy (g_application_get_default ());
   self->cancellable = g_cancellable_new ();
-  self->account_manager = stamp_account_manager_new ();
+  self->account_manager = stamp_account_manager_new (CAMEL_SESSION (self));
   self->signature_store = stamp_signature_store_new ();
 
   g_signal_connect_object (G_OBJECT (self), "user-alert", G_CALLBACK (on_user_alert), self, G_CONNECT_DEFAULT);

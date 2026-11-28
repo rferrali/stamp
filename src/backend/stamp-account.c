@@ -18,8 +18,9 @@
  */
 
 #include "stamp-account.h"
+
+#include "stamp-account-manager.h"
 #include "stamp-photo-cache.h"
-#include "stamp-session.h"
 
 struct _StampMailService {
   CamelService *service;
@@ -65,6 +66,7 @@ struct _StampAccount {
   GList *categories;
   const gchar *color_class;
   GSettings *settings;
+  GWeakRef manager;
 };
 
 G_DEFINE_FINAL_TYPE (StampAccount, stamp_account, G_TYPE_OBJECT);
@@ -149,6 +151,7 @@ stamp_contacts_service_free (gpointer data)
 static void
 stamp_account_init (StampAccount *self)
 {
+  g_weak_ref_init (&self->manager, NULL);
   self->cancellable = g_cancellable_new ();
 
   self->address_books = g_ptr_array_new_with_free_func (stamp_contacts_service_free);
@@ -203,6 +206,7 @@ stamp_account_dispose (GObject *object)
   g_clear_pointer (&self->display_name, g_free);
   g_clear_object (&self->collection);
   g_clear_object (&self->registry);
+  g_weak_ref_clear (&self->manager);
 
   g_clear_pointer (&self->mail, stamp_account_mail_service_free);
   g_clear_pointer (&self->address_books, g_ptr_array_unref);
@@ -285,7 +289,7 @@ update_color_class (StampAccount *self)
   g_autofree gchar *badge_color = NULL;
   const gchar *text;
   guint color_index;
-  StampSession *session;
+  g_autoptr (StampAccountManager) manager = g_weak_ref_get (&self->manager);
 
   if (self->settings)
     badge_color = g_settings_get_string (self->settings, "badge-color");
@@ -302,9 +306,8 @@ update_color_class (StampAccount *self)
   text = self->display_name ? self->display_name : self->uid;
   color_index = (text && *text) ? (g_str_hash (text) % NUMBER_OF_COLORS) : 0;
 
-  session = stamp_session_get_default ();
-  if (session) {
-    GList *accounts = stamp_account_manager_get_accounts (stamp_session_get_account_manager (session));
+  if (manager) {
+    GList *accounts = stamp_account_manager_get_accounts (manager);
     gboolean used[NUMBER_OF_COLORS] = { FALSE };
     guint probes = 0;
     GList *l;
@@ -351,6 +354,26 @@ update_color_class (StampAccount *self)
   self->color_class = ACCOUNT_COLOR_CLASSES[color_index];
 }
 
+StampAccountManager *
+stamp_account_get_manager (StampAccount *self)
+{
+  g_autoptr (StampAccountManager) manager = NULL;
+
+  g_return_val_if_fail (STAMP_IS_ACCOUNT (self), NULL);
+
+  manager = g_weak_ref_get (&self->manager);
+
+  return manager;
+}
+
+CamelSession *
+stamp_account_get_session (StampAccount *self)
+{
+  StampAccountManager *manager = stamp_account_get_manager (self);
+
+  return manager ? stamp_account_manager_get_session (manager) : NULL;
+}
+
 void
 stamp_account_update_color (StampAccount *self)
 {
@@ -366,16 +389,16 @@ stamp_account_update_color (StampAccount *self)
 }
 
 static void
-update_all_accounts_colors (void)
+update_all_accounts_colors (StampAccount *self)
 {
-  StampSession *session = stamp_session_get_default ();
+  g_autoptr (StampAccountManager) manager = g_weak_ref_get (&self->manager);
   GList *accounts;
   GList *l;
 
-  if (!session)
+  if (!manager)
     return;
 
-  accounts = stamp_account_manager_get_accounts (stamp_session_get_account_manager (session));
+  accounts = stamp_account_manager_get_accounts (manager);
   for (l = accounts; l; l = l->next) {
     StampAccount *acc = STAMP_ACCOUNT (l->data);
     stamp_account_update_color (acc);
@@ -387,16 +410,18 @@ on_settings_badge_color_changed (GSettings    *settings,
                                  const gchar  *key,
                                  StampAccount *self)
 {
-  update_all_accounts_colors ();
+  update_all_accounts_colors (self);
 }
 
 StampAccount *
-stamp_account_new (ESource         *collection,
-                   ESourceRegistry *registry)
+stamp_account_new (ESource             *collection,
+                   ESourceRegistry     *registry,
+                   StampAccountManager *manager)
 {
   g_autofree gchar *settings_path = NULL;
   StampAccount *self = g_object_new (STAMP_TYPE_ACCOUNT, NULL);
 
+  g_weak_ref_set (&self->manager, manager);
   self->uid = g_strdup (e_source_get_uid (collection));
   self->display_name = g_strdup (e_source_get_display_name (collection));
   self->registry = g_object_ref (registry);
@@ -1407,6 +1432,14 @@ stamp_account_enable_mail_async (StampAccount *self,
   ESourceMailAccount *extension;
   ESourceMailTransport *transport_extension;
   GCancellable *cancellable;
+  CamelSession *session = stamp_account_get_session (self);
+
+  if (!session) {
+    g_warning ("%s: No session available", G_STRFUNC);
+    if (ctx)
+      init_context_finish_one (ctx);
+    return;
+  }
 
   g_cancellable_cancel (self->mail_cancellable);
   g_clear_object (&self->mail_cancellable);
@@ -1414,7 +1447,7 @@ stamp_account_enable_mail_async (StampAccount *self,
   self->mail->enabled = TRUE;
   extension = e_source_get_extension (self->mail->source, E_SOURCE_EXTENSION_MAIL_ACCOUNT);
 
-  self->mail->service = camel_session_add_service (CAMEL_SESSION (stamp_session_get_default ()),
+  self->mail->service = camel_session_add_service (session,
                                                    e_source_get_uid (self->mail->source),
                                                    e_source_backend_get_backend_name (E_SOURCE_BACKEND (extension)),
                                                    CAMEL_PROVIDER_STORE,
@@ -1431,7 +1464,7 @@ stamp_account_enable_mail_async (StampAccount *self,
   }
 
   transport_extension = e_source_get_extension (self->mail->transport_source, E_SOURCE_EXTENSION_MAIL_TRANSPORT);
-  self->mail->transport = CAMEL_TRANSPORT (camel_session_add_service (CAMEL_SESSION (stamp_session_get_default ()),
+  self->mail->transport = CAMEL_TRANSPORT (camel_session_add_service (session,
                                                                       e_source_get_uid (self->mail->transport_source),
                                                                       e_source_backend_get_backend_name (E_SOURCE_BACKEND (transport_extension)),
                                                                       CAMEL_PROVIDER_TRANSPORT, &error));
@@ -1622,7 +1655,7 @@ stamp_account_set_name (StampAccount *self,
     return;
 
   g_set_str (&self->display_name, name);
-  update_all_accounts_colors ();
+  update_all_accounts_colors (self);
 }
 
 void

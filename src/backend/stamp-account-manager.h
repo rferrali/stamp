@@ -30,7 +30,10 @@ G_BEGIN_DECLS
 G_DECLARE_FINAL_TYPE (StampAccountManager, stamp_account_manager, STAMP, ACCOUNT_MANAGER, GObject);
 
 StampAccountManager *
-stamp_account_manager_new (void);
+stamp_account_manager_new (CamelSession *session);
+
+CamelSession *
+stamp_account_manager_get_session (StampAccountManager *self);
 
 void
 stamp_account_manager_load_async (StampAccountManager *self,

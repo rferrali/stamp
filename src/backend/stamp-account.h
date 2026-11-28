@@ -53,9 +53,18 @@ typedef enum {
  * Setup
  */
 
+typedef struct _StampAccountManager StampAccountManager;
+
 StampAccount *
-stamp_account_new (ESource         *collection,
-                   ESourceRegistry *registry);
+stamp_account_new (ESource             *collection,
+                   ESourceRegistry     *registry,
+                   StampAccountManager *manager);
+
+StampAccountManager *
+stamp_account_get_manager (StampAccount *self);
+
+CamelSession *
+stamp_account_get_session (StampAccount *self);
 
 void
 stamp_account_add_mail (StampAccount *self,

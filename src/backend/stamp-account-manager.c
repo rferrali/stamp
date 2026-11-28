@@ -24,6 +24,7 @@ struct _StampAccountManager {
 
   GList *accounts;
   GCancellable *cancellable;
+  GWeakRef session;
 };
 
 static void stamp_account_manager_list_model_init (GListModelInterface *iface);
@@ -86,14 +87,15 @@ on_account_ready (GObject      *src,
 }
 
 static GPtrArray *
-load_accounts_from_registry (ESourceRegistry *registry)
+load_accounts_from_registry (StampAccountManager *manager,
+                             ESourceRegistry     *registry)
 {
   GPtrArray *accounts = g_ptr_array_new_with_free_func (g_object_unref);
   g_autolist (ESource) collections = e_source_registry_list_sources (registry, E_SOURCE_EXTENSION_COLLECTION);
 
   for (GList *l = collections; l; l = l->next) {
     ESource *col = E_SOURCE (l->data);
-    StampAccount *account = stamp_account_new (col, registry);
+    StampAccount *account = stamp_account_new (col, registry, manager);
     g_autolist (ESource) children = NULL;
 
     g_debug ("%s: %s", G_STRFUNC, e_source_get_display_name (col));
@@ -179,6 +181,7 @@ stamp_account_manager_dispose (GObject *object)
   g_cancellable_cancel (self->cancellable);
   g_clear_object (&self->cancellable);
   g_clear_list (&self->accounts, g_object_unref);
+  g_weak_ref_clear (&self->session);
 
   G_OBJECT_CLASS (stamp_account_manager_parent_class)->dispose (object);
 }
@@ -200,13 +203,30 @@ stamp_account_manager_class_init (StampAccountManagerClass *klass)
 static void
 stamp_account_manager_init (StampAccountManager *self)
 {
+  g_weak_ref_init (&self->session, NULL);
   self->cancellable = g_cancellable_new ();
 }
 
 StampAccountManager *
-stamp_account_manager_new (void)
+stamp_account_manager_new (CamelSession *session)
 {
-  return g_object_new (STAMP_TYPE_ACCOUNT_MANAGER, NULL);
+  StampAccountManager *self = g_object_new (STAMP_TYPE_ACCOUNT_MANAGER, NULL);
+
+  g_weak_ref_set (&self->session, session);
+
+  return self;
+}
+
+CamelSession *
+stamp_account_manager_get_session (StampAccountManager *self)
+{
+  g_autoptr (CamelSession) session = NULL;
+
+  g_return_val_if_fail (STAMP_IS_ACCOUNT_MANAGER (self), NULL);
+
+  session = g_weak_ref_get (&self->session);
+
+  return session;
 }
 
 void
@@ -225,7 +245,7 @@ stamp_account_manager_load_async (StampAccountManager *self,
 
   g_signal_connect_object (registry, "source-changed", G_CALLBACK (on_source_changed), self, G_CONNECT_DEFAULT);
 
-  accounts = load_accounts_from_registry (registry);
+  accounts = load_accounts_from_registry (self, registry);
   g_debug ("%s: %u account(s) found", G_STRFUNC, accounts->len);
 
   for (guint idx = 0; idx < accounts->len; idx++) {
