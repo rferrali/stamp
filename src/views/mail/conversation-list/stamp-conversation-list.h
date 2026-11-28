@@ -26,6 +26,7 @@
 #include "stamp-account.h"
 #include "stamp-collection-item.h"
 #include "stamp-conversation-item.h"
+#include "stamp-mail-move.h"
 
 G_BEGIN_DECLS
 
@@ -80,12 +81,6 @@ stamp_conversation_list_mark_flag_selected_messages (StampConversationList *self
 
 void
 stamp_conversation_list_unselect (StampConversationList *self);
-
-typedef enum {
-  STAMP_PENDING_MOVE_TRASH,
-  STAMP_PENDING_MOVE_ARCHIVE,
-  STAMP_PENDING_MOVE_JUNK,
-} StampPendingMove;
 
 gboolean
 stamp_conversation_list_queue_move (StampConversationList *self,

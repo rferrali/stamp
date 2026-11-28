@@ -800,7 +800,6 @@ stamp_mail_view_init (StampMailView *self)
                             G_CALLBACK (stamp_conversation_list_select_relative), self->conversation_list);
   g_signal_connect_swapped (self->message_list, "navigate-back",
                             G_CALLBACK (stamp_mail_view_navigate_back), self);
-
 }
 
 void

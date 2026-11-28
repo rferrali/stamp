@@ -20,9 +20,9 @@
 #include "stamp-conversation-query.h"
 
 gboolean
-stamp_conversation_search_matches (const gchar        *query,
-                                   const gchar *const *fields,
-                                   gsize               n_fields)
+stamp_conversation_search_matches (const gchar         *query,
+                                   const gchar * const *fields,
+                                   gsize                n_fields)
 {
   g_autofree gchar *folded = NULL;
   g_auto (GStrv) words = NULL;

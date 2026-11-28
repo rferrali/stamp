@@ -32,6 +32,7 @@
 #include "stamp-folder-watcher.h"
 #include "stamp-input-helpers.h"
 #include "stamp-item.h"
+#include "stamp-mail-move.h"
 #include "stamp-mail-view.h"
 #include "stamp-message-list.h"
 #include "stamp-session.h"
@@ -53,9 +54,6 @@ enum SortMode {
 };
 
 #define THREAD_CACHE_MAX 5
-
-static void
-trash_entry_free (gpointer data);
 
 #define REBUILD_THROTTLE_MS 300
 #define BANNER_DELAY_MS 3000
@@ -2336,7 +2334,7 @@ stamp_conversation_list_dispose (GObject *object)
 
   g_clear_pointer (&self->selected, gtk_bitset_unref);
   g_clear_pointer (&self->trash_array, g_ptr_array_unref);
-  g_clear_list (&self->trash_entries, trash_entry_free);
+  g_clear_list (&self->trash_entries, stamp_move_entry_free);
 
   gtk_widget_dispose_template (GTK_WIDGET (self), STAMP_TYPE_CONVERSATION_LIST);
   g_clear_pointer (&self->bound_list_items, g_hash_table_unref);
@@ -3194,68 +3192,21 @@ stamp_conversation_list_clear (StampConversationList *self)
   gtk_widget_set_visible (self->spinner, FALSE);
 }
 
-typedef struct {
-  CamelFolder *source_folder;
-  StampAccount *account;
-  GPtrArray *uids;
-} StampTrashEntry;
-
-static void
-trash_entry_free (gpointer data)
-{
-  StampTrashEntry *entry = data;
-
-  g_clear_object (&entry->source_folder);
-  g_clear_object (&entry->account);
-  g_clear_pointer (&entry->uids, g_ptr_array_unref);
-  g_free (entry);
-}
-
 static GList *
 collect_trash_entries (StampConversationList *self,
                        GPtrArray             *items)
 {
-  g_autoptr (GHashTable) by_folder = g_hash_table_new (g_direct_hash, g_direct_equal);
-  GList *entries = NULL;
+  g_autoptr (GPtrArray) nodes = g_ptr_array_new ();
+  g_autoptr (GPtrArray) accounts = g_ptr_array_new ();
 
   for (guint i = 0; i < items->len; i++) {
-    StampConversationItem *child_item = STAMP_CONVERSATION_ITEM (items->pdata[i]);
-    StampAccount *account = get_item_account (self, child_item);
-    g_autoptr (GPtrArray) all = stamp_thread_tree_collect_nodes (stamp_conversation_item_get_node (child_item), NULL);
+    StampConversationItem *item = STAMP_CONVERSATION_ITEM (items->pdata[i]);
 
-    if (!account)
-      continue;
-
-    for (guint m = 0; m < all->len; m++) {
-      CamelFolderThreadNode *child_node = all->pdata[m];
-      const CamelMessageInfo *info = camel_folder_thread_node_get_item (child_node);
-      g_autoptr (CamelFolderSummary) summary = NULL;
-      CamelFolder *msg_folder;
-      StampTrashEntry *entry;
-
-      if (!info)
-        continue;
-
-      g_object_get (G_OBJECT (info), "summary", &summary, NULL);
-      msg_folder = camel_folder_summary_get_folder (summary);
-      if (!msg_folder)
-        continue;
-
-      entry = g_hash_table_lookup (by_folder, msg_folder);
-      if (!entry) {
-        entry = g_new0 (StampTrashEntry, 1);
-        entry->source_folder = g_object_ref (msg_folder);
-        entry->account = g_object_ref (account);
-        entry->uids = g_ptr_array_new_with_free_func (g_free);
-        g_hash_table_insert (by_folder, msg_folder, entry);
-        entries = g_list_prepend (entries, entry);
-      }
-
-      g_ptr_array_add (entry->uids, g_strdup (camel_message_info_get_uid (info)));
-    }
+    g_ptr_array_add (nodes, stamp_conversation_item_get_node (item));
+    g_ptr_array_add (accounts, get_item_account (self, item));
   }
 
-  return entries;
+  return stamp_move_entries_collect (nodes, accounts);
 }
 
 static void
@@ -3271,21 +3222,6 @@ set_item_hidden (StampConversationList *self,
   stamp_conversation_item_set_hidden (item, hidden);
   if (g_list_store_find (self->list_store, item, &position))
     g_list_model_items_changed (G_LIST_MODEL (self->list_store), position, 1, 1);
-}
-
-static CamelFolder *
-get_pending_move_target (StampPendingMove  move,
-                         StampAccount     *account)
-{
-  switch (move) {
-    case STAMP_PENDING_MOVE_ARCHIVE:
-      return stamp_account_get_mail_archives_folder (account);
-    case STAMP_PENDING_MOVE_JUNK:
-      return stamp_account_get_mail_junk_folder (account);
-    case STAMP_PENDING_MOVE_TRASH:
-    default:
-      return stamp_account_get_mail_trash_folder (account);
-  }
 }
 
 gboolean
@@ -3334,8 +3270,6 @@ stamp_conversation_list_queue_move (StampConversationList *self,
     trash_folder = stamp_account_get_mail_trash_folder (self->account);
 
     if (folder == trash_folder || folder == stamp_account_get_mail_junk_folder (self->account)) {
-      g_autoptr (GError) error = NULL;
-
       g_autoptr (GPtrArray) flush_uids = g_ptr_array_new_with_free_func (g_free);
 
       for (gint idx = 0; idx < node_array->len; idx++) {
@@ -3356,12 +3290,7 @@ stamp_conversation_list_queue_move (StampConversationList *self,
         return FALSE;
       }
 
-      for (gint idx = flush_uids->len - 1; idx >= 0; idx--)
-        camel_folder_set_message_flags (folder, flush_uids->pdata[idx], CAMEL_MESSAGE_SEEN | CAMEL_MESSAGE_DELETED, CAMEL_MESSAGE_SEEN | CAMEL_MESSAGE_DELETED);
-
-      camel_folder_synchronize_sync (folder, FALSE, NULL, &error);
-      if (error)
-        g_warning ("%s: Could not synchronize folder: %s", G_STRFUNC, error->message);
+      stamp_move_expunge_uids (folder, flush_uids);
 
       for (gint idx = 0; idx < node_array->len; idx++)
         set_item_hidden (self, STAMP_CONVERSATION_ITEM (node_array->pdata[idx]), TRUE);
@@ -3377,7 +3306,7 @@ stamp_conversation_list_queue_move (StampConversationList *self,
   }
 
   g_clear_pointer (&self->trash_array, g_ptr_array_unref);
-  g_clear_list (&self->trash_entries, trash_entry_free);
+  g_clear_list (&self->trash_entries, stamp_move_entry_free);
 
   self->pending_move = move;
   self->trash_array = g_ptr_array_new_with_free_func (g_object_unref);
@@ -3387,41 +3316,22 @@ stamp_conversation_list_queue_move (StampConversationList *self,
   if (self->is_collection) {
     self->trash_entries = collect_trash_entries (self, node_array);
   } else {
-    StampTrashEntry *entry = g_new0 (StampTrashEntry, 1);
+    g_autoptr (GPtrArray) nodes = g_ptr_array_new ();
+    StampMoveEntry *entry;
 
-    entry->source_folder = g_object_ref (folder);
-    entry->account = g_object_ref (self->account);
-    entry->uids = g_ptr_array_new_with_free_func (g_free);
+    for (guint i = 0; i < node_array->len; i++)
+      g_ptr_array_add (nodes, stamp_conversation_item_get_node (STAMP_CONVERSATION_ITEM (node_array->pdata[i])));
 
-    for (gint idx = 0; idx < node_array->len; idx++) {
-      CamelFolderThreadNode *child_node = stamp_conversation_item_get_node (STAMP_CONVERSATION_ITEM (node_array->pdata[idx]));
-      g_autoptr (GPtrArray) folder_uids = stamp_thread_tree_collect_uids_for_folder (child_node, folder);
-
-      for (guint ui = 0; ui < folder_uids->len; ui++)
-        g_ptr_array_add (entry->uids, g_strdup (g_ptr_array_index (folder_uids, ui)));
-    }
+    entry = stamp_move_entry_new_for_nodes (folder, self->account, nodes);
 
     self->trash_entries = g_list_append (NULL, entry);
   }
 
-  for (GList *l = self->trash_entries; l;) {
-    GList *next = l->next;
-    const StampTrashEntry *entry = l->data;
-
-    if (entry->source_folder == get_pending_move_target (move, entry->account)) {
-      trash_entry_free (l->data);
-      self->trash_entries = g_list_delete_link (self->trash_entries, l);
-    } else if (entry->uids->len > 0) {
-      has_uid = TRUE;
-    }
-
-    l = next;
-  }
-
+  has_uid = stamp_move_entries_prepare (&self->trash_entries, move);
   if (!has_uid) {
     g_warning ("%s: No uids from current folder, abort", G_STRFUNC);
     g_clear_pointer (&self->trash_array, g_ptr_array_unref);
-    g_clear_list (&self->trash_entries, trash_entry_free);
+    g_clear_list (&self->trash_entries, stamp_move_entry_free);
     return FALSE;
   }
 
@@ -3451,36 +3361,14 @@ stamp_conversation_list_commit_trash (StampConversationList *self)
   if (!self->trash_array || !self->trash_entries)
     return;
 
-  for (GList *l = self->trash_entries; l; l = l->next) {
-    StampTrashEntry *entry = l->data;
-    CamelFolder *trash_folder;
-    g_autoptr (GPtrArray) uid_array = NULL;
-
-    trash_folder = get_pending_move_target (self->pending_move, entry->account);
-    if (!entry->source_folder || !trash_folder || entry->uids->len == 0)
-      continue;
-
-    uid_array = g_ptr_array_new_with_free_func (g_free);
-    for (guint i = 0; i < entry->uids->len; i++)
-      g_ptr_array_add (uid_array, g_strdup (g_ptr_array_index (entry->uids, i)));
-
-    if (self->pending_move == STAMP_PENDING_MOVE_TRASH) {
-      for (gint idx = uid_array->len - 1; idx >= 0; idx--)
-        camel_folder_set_message_flags (entry->source_folder,
-                                        g_ptr_array_index (uid_array, idx),
-                                        CAMEL_MESSAGE_SEEN, CAMEL_MESSAGE_SEEN);
-    }
-
-    if (!self->transfer_cancellable)
-      self->transfer_cancellable = g_cancellable_new ();
-    camel_folder_transfer_messages_to (entry->source_folder, uid_array,
-                                       trash_folder, TRUE,
-                                       G_PRIORITY_DEFAULT, self->transfer_cancellable,
-                                       on_transfer_messages_to, self);
-  }
+  if (!self->transfer_cancellable)
+    self->transfer_cancellable = g_cancellable_new ();
+  stamp_move_entries_commit (self->trash_entries, self->pending_move,
+                             self->transfer_cancellable,
+                             on_transfer_messages_to, self);
 
   g_clear_pointer (&self->trash_array, g_ptr_array_unref);
-  g_clear_list (&self->trash_entries, trash_entry_free);
+  g_clear_list (&self->trash_entries, stamp_move_entry_free);
   g_clear_object (&self->transfer_cancellable);
 }
 
@@ -3530,7 +3418,7 @@ stamp_conversation_list_undo_trash (StampConversationList *self)
   }
 
   g_clear_pointer (&self->trash_array, g_ptr_array_unref);
-  g_clear_list (&self->trash_entries, trash_entry_free);
+  g_clear_list (&self->trash_entries, stamp_move_entry_free);
 }
 
 GtkToggleButton *
