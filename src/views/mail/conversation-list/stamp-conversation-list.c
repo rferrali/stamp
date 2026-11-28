@@ -28,6 +28,7 @@
 #include "stamp-conversation-item.h"
 #include "stamp-conversation-list-store.h"
 #include "stamp-conversation-row.h"
+#include "stamp-folder-watcher.h"
 #include "stamp-input-helpers.h"
 #include "stamp-item.h"
 #include "stamp-mail-view.h"
@@ -107,11 +108,12 @@ struct _StampConversationList {
 
   StampAccount *account;
   CamelFolder *folder;
+  StampFolderWatcher *folder_watcher;
   gboolean selection_mode;
 
   StampCollectionItem *collection;
   gboolean is_collection;
-  GList *collection_folders;
+  GList *collection_watchers;
 
   enum FilterMode filter_mode;
   gchar *filter_category;
@@ -202,9 +204,11 @@ static void
 load_collection_idle (gpointer user_data);
 
 static void
-on_collection_folder_changed (CamelFolder           *folder,
-                              CamelFolderChangeInfo *changes,
-                              gpointer               user_data);
+on_collection_folder_changed (StampFolderWatcher *watcher,
+                              GPtrArray          *added,
+                              GPtrArray          *removed,
+                              GPtrArray          *changed,
+                              gpointer            user_data);
 
 static void
 on_collection_sources_changed (StampCollectionItem *collection,
@@ -321,11 +325,14 @@ update_loading_progress (StampConversationList *self)
 }
 
 static void
-on_conversation_list_folder_changed (CamelFolder           *folder,
-                                     CamelFolderChangeInfo *changes,
-                                     gpointer               user_data)
+on_conversation_list_folder_changed (StampFolderWatcher *watcher,
+                                     GPtrArray          *added,
+                                     GPtrArray          *removed,
+                                     GPtrArray          *changed,
+                                     gpointer            user_data)
 {
   StampConversationList *self = STAMP_CONVERSATION_LIST (user_data);
+  CamelFolder *folder = stamp_folder_watcher_get_folder (watcher);
   gboolean unknown_changed = FALSE;
 
   if (self->full_name)
@@ -333,9 +340,8 @@ on_conversation_list_folder_changed (CamelFolder           *folder,
 
   update_loading_progress (self);
 
-  if (changes->uid_changed && changes->uid_changed->len > 0) {
-    GPtrArray *changed = changes->uid_changed;
-    for (gint idx = 0; idx < changed->len; idx++) {
+  if (changed) {
+    for (guint idx = 0; idx < changed->len; idx++) {
       g_autoptr (StampConversationItem) item = stamp_conversation_item_find_item (self->list_store, changed->pdata[idx]);
       CamelMessageInfo *message_info;
       gchar *uid = (char *)changed->pdata[idx];
@@ -349,7 +355,7 @@ on_conversation_list_folder_changed (CamelFolder           *folder,
     }
   }
 
-  if (unknown_changed || (changes->uid_added && changes->uid_added->len > 0) || (changes->uid_removed && changes->uid_removed->len > 0)) {
+  if (unknown_changed || added || removed) {
     remember_selected_uid (self);
 
     schedule_rebuild (self);
@@ -1264,7 +1270,7 @@ on_get_folder (GObject      *source,
   g_clear_pointer (&self->restore_uid, g_free);
 
   if (self->folder) {
-    g_signal_handlers_disconnect_by_func (self->folder, on_conversation_list_folder_changed, self);
+    g_clear_object (&self->folder_watcher);
     g_clear_object (&self->folder);
   }
 
@@ -1278,7 +1284,8 @@ on_get_folder (GObject      *source,
   }
 
   self->folder = g_object_ref (folder);
-  g_signal_connect_object (folder, "changed", G_CALLBACK (on_conversation_list_folder_changed), self, G_CONNECT_DEFAULT);
+  self->folder_watcher = stamp_folder_watcher_new (folder);
+  g_signal_connect_object (self->folder_watcher, "conversations-changed", G_CALLBACK (on_conversation_list_folder_changed), self, G_CONNECT_DEFAULT);
 
   refresh_folder (self);
 
@@ -1412,8 +1419,8 @@ on_get_collection_folder (GObject      *source,
     return;
   }
 
-  self->collection_folders = g_list_prepend (self->collection_folders, g_object_ref (folder));
-  g_signal_connect_object (folder, "changed", G_CALLBACK (on_collection_folder_changed), self, G_CONNECT_DEFAULT);
+  self->collection_watchers = g_list_prepend (self->collection_watchers, stamp_folder_watcher_new (folder));
+  g_signal_connect_object (self->collection_watchers->data, "conversations-changed", G_CALLBACK (on_collection_folder_changed), self, G_CONNECT_DEFAULT);
 
   build = g_new0 (ThreadBuildData, 1);
   build->account = g_object_ref (STAMP_ACCOUNT (g_object_get_data (source, "collection-account")));
@@ -1436,16 +1443,17 @@ load_collection_idle (gpointer user_data)
 }
 
 static void
-on_collection_folder_changed (CamelFolder           *folder,
-                              CamelFolderChangeInfo *changes,
-                              gpointer               user_data)
+on_collection_folder_changed (StampFolderWatcher *watcher,
+                              GPtrArray          *added,
+                              GPtrArray          *removed,
+                              GPtrArray          *changed,
+                              gpointer            user_data)
 {
   StampConversationList *self = STAMP_CONVERSATION_LIST (user_data);
+  CamelFolder *folder = stamp_folder_watcher_get_folder (watcher);
 
-  if (changes->uid_changed && changes->uid_changed->len > 0) {
-    GPtrArray *changed = changes->uid_changed;
-
-    for (gint idx = 0; idx < changed->len; idx++) {
+  if (changed) {
+    for (guint idx = 0; idx < changed->len; idx++) {
       g_autoptr (StampConversationItem) item = stamp_conversation_item_find_item (self->list_store, changed->pdata[idx]);
       CamelMessageInfo *message_info;
       gchar *uid = (char *)changed->pdata[idx];
@@ -1457,7 +1465,7 @@ on_collection_folder_changed (CamelFolder           *folder,
     }
   }
 
-  if ((changes->uid_added && changes->uid_added->len > 0) || (changes->uid_removed && changes->uid_removed->len > 0)) {
+  if (added || removed) {
     g_clear_handle_id (&self->load_folder_handler, g_source_remove);
     self->load_folder_handler = g_idle_add_once (load_collection_idle, self);
   }
@@ -1491,13 +1499,10 @@ stamp_conversation_list_load_collection (StampConversationList *self,
   g_clear_handle_id (&self->load_folder_handler, g_source_remove);
   reset_loading_state (self);
 
-  for (iter = self->collection_folders; iter; iter = iter->next)
-    g_signal_handlers_disconnect_by_func (iter->data, on_collection_folder_changed, self);
-
-  g_list_free_full (g_steal_pointer (&self->collection_folders), g_object_unref);
+  g_list_free_full (g_steal_pointer (&self->collection_watchers), g_object_unref);
 
   if (self->folder) {
-    g_signal_handlers_disconnect_by_func (self->folder, on_conversation_list_folder_changed, self);
+    g_clear_object (&self->folder_watcher);
     g_clear_object (&self->folder);
   }
 
@@ -2459,10 +2464,7 @@ stamp_conversation_list_dispose (GObject *object)
     g_signal_handlers_disconnect_by_func (self->collection, on_collection_sources_changed, self);
   g_clear_object (&self->collection);
 
-  for (GList *iter = self->collection_folders; iter; iter = iter->next)
-    g_signal_handlers_disconnect_by_func (iter->data, on_collection_folder_changed, self);
-
-  g_list_free_full (g_steal_pointer (&self->collection_folders), g_object_unref);
+  g_list_free_full (g_steal_pointer (&self->collection_watchers), g_object_unref);
 
   g_clear_pointer (&self->selected, gtk_bitset_unref);
   g_clear_pointer (&self->trash_array, g_ptr_array_unref);
@@ -3334,14 +3336,11 @@ stamp_conversation_list_clear (StampConversationList *self)
   g_clear_handle_id (&self->load_folder_handler, g_source_remove);
 
   if (self->folder) {
-    g_signal_handlers_disconnect_by_func (self->folder, on_conversation_list_folder_changed, self);
+    g_clear_object (&self->folder_watcher);
     g_clear_object (&self->folder);
   }
 
-  for (GList *iter = self->collection_folders; iter; iter = iter->next)
-    g_signal_handlers_disconnect_by_func (iter->data, on_collection_folder_changed, self);
-
-  g_list_free_full (g_steal_pointer (&self->collection_folders), g_object_unref);
+  g_list_free_full (g_steal_pointer (&self->collection_watchers), g_object_unref);
 
   if (self->collection)
     g_signal_handlers_disconnect_by_func (self->collection, on_collection_sources_changed, self);

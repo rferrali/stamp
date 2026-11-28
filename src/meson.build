@@ -102,6 +102,7 @@ blueprints = custom_target('blueprints',
 backend_sources = files(
   'backend/stamp-account.c',
   'backend/stamp-account-manager.c',
+  'backend/stamp-folder-watcher.c',
   'backend/stamp-bimi.c',
   'backend/stamp-category.c',
   'backend/stamp-crypto-keys.c',

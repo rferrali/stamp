@@ -21,6 +21,7 @@
 
 #include <glib/gi18n.h>
 
+#include "stamp-folder-watcher.h"
 #include "stamp-item.h"
 #include "stamp-settings.h"
 
@@ -68,14 +69,14 @@ stamp_collection_item_update_unread (StampCollectionItem *self)
 }
 
 static void
-on_source_folder_changed (CamelFolder           *folder,
-                          CamelFolderChangeInfo *changes,
-                          gpointer               user_data)
+on_source_folder_changed (StampFolderWatcher *watcher,
+                          GPtrArray          *added,
+                          GPtrArray          *removed,
+                          GPtrArray          *changed,
+                          gpointer            user_data)
 {
   StampCollectionItem *self = STAMP_COLLECTION_ITEM (user_data);
-
-  if (!(changes->uid_added || changes->uid_removed || changes->uid_changed))
-    return;
+  CamelFolder *folder = stamp_folder_watcher_get_folder (watcher);
 
   for (GList *iter = self->sources; iter; iter = iter->next) {
     StampCollectionSource *source = iter->data;
@@ -114,10 +115,10 @@ on_get_folder (GObject      *source,
     if (mail_service && stamp_mail_service_get_service (mail_service) == CAMEL_SERVICE (store) &&
         g_strcmp0 (cur_source->full_name, camel_folder_get_full_name (folder)) == 0) {
       if (cur_source->folder != folder) {
-        if (cur_source->folder)
-          g_signal_handlers_disconnect_by_func (cur_source->folder, on_source_folder_changed, self);
+        g_clear_object (&cur_source->watcher);
         g_set_object (&cur_source->folder, folder);
-        g_signal_connect_object (folder, "changed", G_CALLBACK (on_source_folder_changed), self, G_CONNECT_DEFAULT);
+        cur_source->watcher = stamp_folder_watcher_new (folder);
+        g_signal_connect_object (cur_source->watcher, "conversations-changed", G_CALLBACK (on_source_folder_changed), self, G_CONNECT_DEFAULT);
       }
 
       cur_source->unread = stamp_account_get_folder_badge_count (cur_source->account, folder);
@@ -206,6 +207,7 @@ stamp_collection_item_finalize (GObject *object)
 
     if (source->folder)
       g_object_unref (source->folder);
+    g_clear_object (&source->watcher);
     g_clear_pointer (&source->full_name, g_free);
     g_clear_object (&source->account);
     g_free (source);
@@ -310,6 +312,7 @@ stamp_collection_item_remove_source (StampCollectionItem *self,
     if (source->account == account) {
       if (source->folder)
         g_object_unref (source->folder);
+      g_clear_object (&source->watcher);
       g_clear_pointer (&source->full_name, g_free);
       g_clear_object (&source->account);
       g_free (source);
@@ -333,6 +336,7 @@ stamp_collection_item_clear (StampCollectionItem *self)
 
     if (source->folder)
       g_object_unref (source->folder);
+    g_clear_object (&source->watcher);
     g_clear_pointer (&source->full_name, g_free);
     g_clear_object (&source->account);
     g_free (source);

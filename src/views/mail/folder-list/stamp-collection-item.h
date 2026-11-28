@@ -17,13 +17,14 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+#pragma once
+
 #include <camel/camel.h>
 #include <gtk/gtk.h>
 
 #include "stamp-account.h"
+#include "stamp-folder-watcher.h"
 #include "stamp-item.h"
-
-#pragma once
 
 G_BEGIN_DECLS
 
@@ -39,6 +40,7 @@ typedef struct {
   StampAccount *account;
   gchar *full_name;
   CamelFolder *folder;
+  StampFolderWatcher *watcher;
   gint unread;
   gboolean loaded;
 } StampCollectionSource;
