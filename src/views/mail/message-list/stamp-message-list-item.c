@@ -599,7 +599,7 @@ on_get_message (GObject      *source,
       g_settings_get_boolean (STAMP_SETTINGS_MAIL, STAMP_PREFS_MAIL_ALWAYS_SHOW_IMAGES))
     stamp_web_view_load_images (self->web_view);
 
-  parser = stamp_mime_parser_new (CAMEL_SESSION (stamp_session_get_default ()));
+  parser = stamp_mime_parser_new (stamp_account_get_session (self->account));
   stamp_mime_parser_parse_async (parser, load->message, load->cancellable, on_parse_message, load);
 }
 
