@@ -27,6 +27,7 @@
 #include "stamp-composer.h"
 #include "stamp-conversation-item.h"
 #include "stamp-conversation-list-store.h"
+#include "stamp-conversation-query.h"
 #include "stamp-conversation-row.h"
 #include "stamp-folder-watcher.h"
 #include "stamp-input-helpers.h"
@@ -391,30 +392,15 @@ sorter_func (gconstpointer a,
   StampConversationList *self = STAMP_CONVERSATION_LIST (user_data);
   StampConversationItem *item1 = (StampConversationItem *)(a);
   StampConversationItem *item2 = (StampConversationItem *)(b);
-  guint timestamp1 = stamp_conversation_item_get_timestamp (item1);
-  guint timestamp2 = stamp_conversation_item_get_timestamp (item2);
-  gint64 uid1;
-  gint64 uid2;
 
-  if (self->important_first) {
-    if (stamp_conversation_item_is_important (item1) && !stamp_conversation_item_is_important (item2)) {
-      return -1;
-    }
-    if (!stamp_conversation_item_is_important (item1) && stamp_conversation_item_is_important (item2)) {
-      return 1;
-    }
-  }
-
-  if (G_UNLIKELY (timestamp1 != timestamp2)) {
-    if (self->sort_mode == SORT_MODE_OLDEST_FIRST)
-      return (timestamp1 - timestamp2);
-
-    return -(timestamp1 - timestamp2);
-  }
-
-  uid1 = stamp_conversation_item_get_uid_number (item1);
-  uid2 = stamp_conversation_item_get_uid_number (item2);
-  return uid1 > uid2 ? -1 : 1;
+  return stamp_conversation_compare (stamp_conversation_item_is_important (item1),
+                                     stamp_conversation_item_is_important (item2),
+                                     stamp_conversation_item_get_timestamp (item1),
+                                     stamp_conversation_item_get_timestamp (item2),
+                                     stamp_conversation_item_get_uid_number (item1),
+                                     stamp_conversation_item_get_uid_number (item2),
+                                     self->important_first,
+                                     self->sort_mode == SORT_MODE_OLDEST_FIRST);
 }
 
 static void
@@ -435,71 +421,21 @@ filter_func (gpointer object,
   StampConversationList *self = STAMP_CONVERSATION_LIST (user_data);
   StampConversationItem *item = STAMP_CONVERSATION_ITEM (object);
   const gchar *search_text = gtk_editable_get_text (GTK_EDITABLE (self->search_entry));
-  gint search_text_len = search_text ? strlen (search_text) : 0;
 
   if (stamp_conversation_item_get_hidden (item))
     return FALSE;
 
-  if (search_text_len) {
-    g_autofree char *search = g_utf8_strdown (search_text, search_text_len);
-    g_auto (GStrv) words = g_strsplit (search, " ", -1);
-    gboolean all_found = TRUE;
+  if (search_text && *search_text) {
+    g_autofree gchar *mail = stamp_conversation_item_get_mail (item);
+    const gchar *fields[] = {
+      stamp_conversation_item_get_from (item),
+      stamp_conversation_item_get_subject (item),
+      mail,
+      stamp_conversation_item_get_preview (item),
+      NULL
+    };
 
-    for (gint i = 0; words[i] && all_found; i++) {
-      gboolean word_found = FALSE;
-
-      if (strlen (words[i]) == 0)
-        continue;
-
-      if (!word_found) {
-        const gchar *item_from = stamp_conversation_item_get_from (item);
-
-        if (item_from && strlen (item_from) > 0) {
-          g_autofree char *from = g_utf8_strdown (item_from, -1);
-
-          if (g_strstr_len (from, -1, words[i]))
-            word_found = TRUE;
-        }
-      }
-
-      if (!word_found) {
-        const gchar *item_subject = stamp_conversation_item_get_subject (item);
-
-        if (item_subject && strlen (item_subject) > 0) {
-          g_autofree char *subject = g_utf8_strdown (item_subject, -1);
-
-          if (g_strstr_len (subject, -1, words[i]))
-            word_found = TRUE;
-        }
-      }
-
-      if (!word_found) {
-        const gchar *item_mail = stamp_conversation_item_get_mail (item);
-
-        if (item_mail && strlen (item_mail) > 0) {
-          g_autofree char *mail = g_utf8_strdown (item_mail, -1);
-
-          if (g_strstr_len (mail, -1, words[i]))
-            word_found = TRUE;
-        }
-      }
-
-      if (!word_found) {
-        const gchar *item_preview = stamp_conversation_item_get_preview (item);
-
-        if (item_preview && strlen (item_preview) > 0) {
-          g_autofree char *preview = g_utf8_strdown (item_preview, -1);
-
-          if (g_strstr_len (preview, -1, words[i]))
-            word_found = TRUE;
-        }
-      }
-
-      if (!word_found)
-        all_found = FALSE;
-    }
-
-    if (!all_found)
+    if (!stamp_conversation_search_matches (search_text, fields))
       return FALSE;
   }
 

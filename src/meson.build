@@ -104,6 +104,7 @@ backend_sources = files(
   'backend/stamp-account-manager.c',
   'backend/stamp-folder-watcher.c',
   'backend/stamp-thread-tree.c',
+  'backend/stamp-conversation-query.c',
   'backend/stamp-bimi.c',
   'backend/stamp-category.c',
   'backend/stamp-crypto-keys.c',
