@@ -41,6 +41,8 @@
 struct _StampWindow {
   AdwApplicationWindow parent_instance;
 
+  StampSession *session;
+
   AdwViewStack *app_view_stack;
   AdwViewStack *main_view_stack;
   StampMailView *mail_view;
@@ -53,6 +55,12 @@ struct _StampWindow {
 };
 
 G_DEFINE_FINAL_TYPE (StampWindow, stamp_window, ADW_TYPE_APPLICATION_WINDOW);
+
+typedef enum {
+  PROP_SESSION = 1,
+} StampWindowProps;
+
+static GParamSpec *props[PROP_SESSION + 1] = { NULL, };
 
 static void
 on_open_settings_clicked (GtkWidget     *listbox,
@@ -145,22 +153,55 @@ static void
 stamp_window_dispose (GObject *object)
 {
   StampWindow *self = STAMP_WINDOW (object);
-  StampSession *session = stamp_session_get_default ();
   const gchar *view;
 
   view = adw_view_stack_get_visible_child_name (self->main_view_stack);
   if (view)
     g_settings_set (STAMP_SETTINGS, STAMP_PREFS_VIEW, "s", view);
 
-  g_signal_handlers_disconnect_by_data (session, self);
+  if (self->session)
+    g_signal_handlers_disconnect_by_data (self->session, self);
 
   if (self->mail_view)
     g_signal_handlers_disconnect_by_data (self->mail_view, self);
 
   gtk_widget_dispose_template (GTK_WIDGET (self), STAMP_TYPE_WINDOW);
+  g_clear_object (&self->session);
 
   G_OBJECT_CLASS (stamp_window_parent_class)->dispose (object);
 }
+
+static void
+stamp_window_get_property (GObject    *object,
+                           guint       property_id,
+                           GValue     *value,
+                           GParamSpec *pspec)
+{
+  StampWindow *self = STAMP_WINDOW (object);
+
+  switch ((StampWindowProps)property_id) {
+    case PROP_SESSION:
+      g_value_set_object (value, self->session);
+      break;
+  }
+}
+
+static void
+stamp_window_set_property (GObject      *object,
+                           guint         property_id,
+                           const GValue *value,
+                           GParamSpec   *pspec)
+{
+  StampWindow *self = STAMP_WINDOW (object);
+
+  switch ((StampWindowProps)property_id) {
+    case PROP_SESSION:
+      g_set_object (&self->session, g_value_get_object (value));
+      break;
+  }
+}
+
+static void stamp_window_constructed (GObject *object);
 
 static void
 stamp_window_class_init (StampWindowClass *klass)
@@ -169,6 +210,14 @@ stamp_window_class_init (StampWindowClass *klass)
   GObjectClass *object_class = G_OBJECT_CLASS (klass);
 
   object_class->dispose = stamp_window_dispose;
+  object_class->get_property = stamp_window_get_property;
+  object_class->set_property = stamp_window_set_property;
+  object_class->constructed = stamp_window_constructed;
+
+  props[PROP_SESSION] = g_param_spec_object ("session", NULL, NULL,
+                                             STAMP_TYPE_SESSION,
+                                             G_PARAM_CONSTRUCT_ONLY | G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+  g_object_class_install_properties (object_class, G_N_ELEMENTS (props), props);
 
   gtk_widget_class_set_template_from_resource (widget_class, "/org/tabos/stamp/stamp-window.ui");
 
@@ -204,14 +253,8 @@ stamp_is_running_inside_flatpak (void)
 static void
 stamp_window_init (StampWindow *self)
 {
-  StampSession *session = stamp_session_get_default ();
-  g_autofree char *view = NULL;
   XdpPortal *portal = xdp_portal_new ();
   g_autoptr (XdpParent) parent_window = xdp_parent_new_gtk (GTK_WINDOW (self));
-#ifdef HAVE_CALENDAR
-  GtkWidget *calendar_view;
-  AdwViewStackPage *calendar_page;
-#endif
 
   gtk_widget_init_template (GTK_WIDGET (self));
 
@@ -222,16 +265,6 @@ stamp_window_init (StampWindow *self)
                                    G_N_ELEMENTS (stamp_window_action_entries),
                                    self);
 
-#ifdef HAVE_CALENDAR
-  calendar_view = stamp_calendar_view_new (stamp_session_get_account_manager (session));
-  g_object_set (calendar_view, "stack", self->main_view_stack, NULL);
-  calendar_page = adw_view_stack_add_titled (self->main_view_stack, calendar_view, "calendar", _("Calendar"));
-  adw_view_stack_page_set_icon_name (calendar_page, "x-office-calendar-symbolic");
-#endif
-
-  g_signal_connect_object (stamp_session_get_account_manager (session), "items-changed", G_CALLBACK (on_accounts_items_changed), self, G_CONNECT_DEFAULT);
-  g_signal_connect_object (session, "startup-finished", G_CALLBACK (on_startup_finished), self, G_CONNECT_DEFAULT);
-
   if (stamp_is_running_inside_flatpak () && g_settings_get_boolean (STAMP_SETTINGS, STAMP_PREFS_BACKGROUND_NOTIFICATIONS))
     xdp_portal_set_background_status (portal, _("Waiting for new emails"), NULL, on_background_status, self);
 
@@ -239,6 +272,33 @@ stamp_window_init (StampWindow *self)
   g_settings_bind (STAMP_SETTINGS, STAMP_PREFS_WINDOW_WIDTH, self, "default-width", G_SETTINGS_BIND_DEFAULT);
   g_settings_bind (STAMP_SETTINGS, STAMP_PREFS_WINDOW_HEIGHT, self, "default-height", G_SETTINGS_BIND_DEFAULT);
   g_settings_bind (STAMP_SETTINGS, STAMP_PREFS_WINDOW_MAXIMIZED, self, "maximized", G_SETTINGS_BIND_DEFAULT);
+#ifdef DEVEL
+  gtk_widget_add_css_class (GTK_WIDGET (self), "devel");
+#endif
+}
+
+static void
+stamp_window_constructed (GObject *object)
+{
+  StampWindow *self = STAMP_WINDOW (object);
+#ifdef HAVE_CALENDAR
+  GtkWidget *calendar_view;
+  AdwViewStackPage *calendar_page;
+#endif
+  g_autofree char *view = NULL;
+
+  G_OBJECT_CLASS (stamp_window_parent_class)->constructed (object);
+
+#ifdef HAVE_CALENDAR
+  calendar_view = stamp_calendar_view_new (stamp_session_get_account_manager (self->session));
+  g_object_set (calendar_view, "stack", self->main_view_stack, NULL);
+  calendar_page = adw_view_stack_add_titled (self->main_view_stack, calendar_view, "calendar", _("Calendar"));
+  adw_view_stack_page_set_icon_name (calendar_page, "x-office-calendar-symbolic");
+#endif
+
+  g_signal_connect_object (stamp_session_get_account_manager (self->session), "items-changed", G_CALLBACK (on_accounts_items_changed), self, G_CONNECT_DEFAULT);
+  g_signal_connect_object (self->session, "startup-finished", G_CALLBACK (on_startup_finished), self, G_CONNECT_DEFAULT);
+
   g_settings_get (STAMP_SETTINGS, STAMP_PREFS_VIEW, "s", &view);
 
 #ifndef HAVE_CALENDAR
@@ -248,10 +308,6 @@ stamp_window_init (StampWindow *self)
 
   if (view)
     adw_view_stack_set_visible_child_name (self->main_view_stack, view);
-
-#ifdef DEVEL
-  gtk_widget_add_css_class (GTK_WIDGET (self), "devel");
-#endif
 }
 
 void

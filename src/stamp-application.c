@@ -84,7 +84,7 @@ stamp_application_activate (GApplication *app)
   }
 
   if (!main_window)
-    main_window = g_object_new (STAMP_TYPE_WINDOW, "application", app, NULL);
+    main_window = g_object_new (STAMP_TYPE_WINDOW, "application", app, "session", self->session, NULL);
 
   if (self->start_hidden) {
     gtk_widget_set_visible (GTK_WIDGET (main_window), FALSE);
