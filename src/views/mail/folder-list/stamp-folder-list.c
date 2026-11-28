@@ -380,11 +380,9 @@ on_stamp_folder_list_account_added (GObject      *object,
 }
 
 static void
-on_stamp_folder_list_account_removed (GObject      *object,
-                                      StampAccount *account,
-                                      gpointer      user_data)
+on_stamp_folder_list_account_removed (StampFolderList *self,
+                                      StampAccount    *account)
 {
-  StampFolderList *self = STAMP_FOLDER_LIST (user_data);
   gint len = g_list_model_get_n_items (G_LIST_MODEL (self->list_store));
 
   if (self->collection)
@@ -404,6 +402,58 @@ on_stamp_folder_list_account_removed (GObject      *object,
 
   update_collection_visibility (self);
   clear_conversation_list_if_needed (self, account);
+}
+
+static gboolean
+manager_has_account (GListModel   *model,
+                     StampAccount *account)
+{
+  guint n = g_list_model_get_n_items (model);
+
+  for (guint idx = 0; idx < n; idx++) {
+    g_autoptr (StampAccount) other = g_list_model_get_item (model, idx);
+
+    if (other == account)
+      return TRUE;
+  }
+
+  return FALSE;
+}
+
+static void
+on_accounts_items_changed (GListModel *model,
+                           guint       position,
+                           guint       removed,
+                           guint       added,
+                           gpointer    user_data)
+{
+  StampFolderList *self = STAMP_FOLDER_LIST (user_data);
+
+  if (removed > 0) {
+    g_autoptr (GPtrArray) stale = g_ptr_array_new_with_free_func (g_object_unref);
+    guint len = g_list_model_get_n_items (G_LIST_MODEL (self->list_store));
+
+    for (guint idx = 0; idx < len; idx++) {
+      g_autoptr (StampItem) item = STAMP_ITEM (g_list_model_get_item (G_LIST_MODEL (self->list_store), idx));
+      StampAccount *account;
+
+      if (!STAMP_IS_ACCOUNT_ITEM (item))
+        continue;
+
+      account = stamp_item_get_account (item);
+      if (!manager_has_account (model, account))
+        g_ptr_array_add (stale, g_object_ref (account));
+    }
+
+    for (guint idx = 0; idx < stale->len; idx++)
+      on_stamp_folder_list_account_removed (self, g_ptr_array_index (stale, idx));
+  }
+
+  for (guint idx = 0; idx < added; idx++) {
+    g_autoptr (StampAccount) account = g_list_model_get_item (model, position + idx);
+
+    on_stamp_folder_list_account_added (G_OBJECT (model), account, self);
+  }
 }
 
 static void
@@ -893,8 +943,7 @@ stamp_folder_list_init (StampFolderList *self)
   gtk_custom_sorter_set_sort_func (self->sorter, folders_sorter, self, NULL);
 
   session = stamp_session_get_default ();
-  g_signal_connect_object (stamp_session_get_account_manager (session), "account-added", G_CALLBACK (on_stamp_folder_list_account_added), self, G_CONNECT_DEFAULT);
-  g_signal_connect_object (stamp_session_get_account_manager (session), "account-removed", G_CALLBACK (on_stamp_folder_list_account_removed), self, G_CONNECT_DEFAULT);
+  g_signal_connect_object (stamp_session_get_account_manager (session), "items-changed", G_CALLBACK (on_accounts_items_changed), self, G_CONNECT_DEFAULT);
 
   self->expand_queue = g_ptr_array_new_with_free_func (g_object_unref);
 

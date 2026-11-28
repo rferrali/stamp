@@ -483,11 +483,18 @@ watch_account_categories (StampCalendarView *self,
 }
 
 static void
-on_account_added (StampAccountManager *manager,
-                  StampAccount        *account,
-                  StampCalendarView   *self)
+on_accounts_items_changed (GListModel        *model,
+                           guint              position,
+                           guint              removed,
+                           guint              added,
+                           StampCalendarView *self)
+
 {
-  watch_account_categories (self, account);
+  for (guint idx = 0; idx < added; idx++) {
+    g_autoptr (StampAccount) account = g_list_model_get_item (model, position + idx);
+
+    watch_account_categories (self, account);
+  }
 }
 
 static AdwOverlaySplitView *
@@ -605,7 +612,7 @@ stamp_calendar_view_constructed (GObject *object)
   if (self->account_manager) {
     for (GList *a = stamp_account_manager_get_accounts (self->account_manager); a; a = a->next)
       watch_account_categories (self, a->data);
-    g_signal_connect_object (self->account_manager, "account-added", G_CALLBACK (on_account_added), self, G_CONNECT_DEFAULT);
+    g_signal_connect_object (self->account_manager, "items-changed", G_CALLBACK (on_accounts_items_changed), self, G_CONNECT_DEFAULT);
   }
   recalculate_calendar_colors_css (self);
 }

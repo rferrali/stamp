@@ -63,14 +63,10 @@ on_open_settings_clicked (GtkWidget     *listbox,
 }
 
 static void
-on_account_changed (GObject      *object,
-                    StampAccount *account,
-                    gpointer      user_data)
+update_visible_page (StampWindow         *self,
+                     StampAccountManager *manager)
 {
-  StampWindow *self = STAMP_WINDOW (user_data);
-  GList *accounts = stamp_account_manager_get_accounts (STAMP_ACCOUNT_MANAGER (object));
-
-  if (!accounts) {
+  if (!stamp_account_manager_get_accounts (manager)) {
     adw_view_stack_set_visible_child_name (self->app_view_stack, "welcome");
   } else {
     adw_view_stack_set_visible_child_name (self->app_view_stack, "main");
@@ -78,10 +74,21 @@ on_account_changed (GObject      *object,
 }
 
 static void
+on_accounts_items_changed (GListModel *model,
+                           guint       position,
+                           guint       removed,
+                           guint       added,
+                           gpointer    user_data)
+{
+  update_visible_page (STAMP_WINDOW (user_data), STAMP_ACCOUNT_MANAGER (model));
+}
+
+static void
 on_startup_finished (GObject  *object,
                      gpointer  user_data)
 {
-  on_account_changed (G_OBJECT (stamp_session_get_account_manager (STAMP_SESSION (object))), NULL, user_data);
+  update_visible_page (STAMP_WINDOW (user_data),
+                       stamp_session_get_account_manager (STAMP_SESSION (object)));
 }
 
 static void
@@ -222,8 +229,7 @@ stamp_window_init (StampWindow *self)
   adw_view_stack_page_set_icon_name (calendar_page, "x-office-calendar-symbolic");
 #endif
 
-  g_signal_connect_object (stamp_session_get_account_manager (session), "account-added", G_CALLBACK (on_account_changed), self, G_CONNECT_DEFAULT);
-  g_signal_connect_object (stamp_session_get_account_manager (session), "account-removed", G_CALLBACK (on_account_changed), self, G_CONNECT_DEFAULT);
+  g_signal_connect_object (stamp_session_get_account_manager (session), "items-changed", G_CALLBACK (on_accounts_items_changed), self, G_CONNECT_DEFAULT);
   g_signal_connect_object (session, "startup-finished", G_CALLBACK (on_startup_finished), self, G_CONNECT_DEFAULT);
 
   if (stamp_is_running_inside_flatpak () && g_settings_get_boolean (STAMP_SETTINGS, STAMP_PREFS_BACKGROUND_NOTIFICATIONS))

@@ -263,6 +263,20 @@ on_stamp_book_list_account_added (GObject      *object,
   g_list_store_append (self->list_store, account_item);
 }
 
+static void
+on_accounts_items_changed (GListModel *model,
+                           guint       position,
+                           guint       removed,
+                           guint       added,
+                           gpointer    user_data)
+{
+  for (guint idx = 0; idx < added; idx++) {
+    g_autoptr (StampAccount) account = g_list_model_get_item (model, position + idx);
+
+    on_stamp_book_list_account_added (G_OBJECT (model), account, user_data);
+  }
+}
+
 static GListModel *
 get_child (void     *item,
            gpointer  user_data)
@@ -311,8 +325,7 @@ stamp_book_list_init (StampBookList *self)
   gtk_sort_list_model_set_model (GTK_SORT_LIST_MODEL (self->sort_list_model), G_LIST_MODEL (tree));
   gtk_custom_sorter_set_sort_func (GTK_CUSTOM_SORTER (self->sorter), books_sorter, NULL, NULL);
 
-  g_signal_connect_object (stamp_session_get_account_manager (session), "account-added", G_CALLBACK (on_stamp_book_list_account_added), self, G_CONNECT_DEFAULT);
-  /* g_signal_connect_object (stamp_session_get_account_manager (session), "account-removed", G_CALLBACK (on_stamp_book_list_account_removed), self, 0); */
+  g_signal_connect_object (stamp_session_get_account_manager (session), "items-changed", G_CALLBACK (on_accounts_items_changed), self, G_CONNECT_DEFAULT);
 
   self->settings = g_settings_new ("org.tabos.stamp.contacts");
 

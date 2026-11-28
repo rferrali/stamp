@@ -26,16 +26,46 @@ struct _StampAccountManager {
   GCancellable *cancellable;
 };
 
-G_DEFINE_FINAL_TYPE (StampAccountManager, stamp_account_manager, G_TYPE_OBJECT);
+static void stamp_account_manager_list_model_init (GListModelInterface *iface);
+
+G_DEFINE_FINAL_TYPE_WITH_CODE (StampAccountManager, stamp_account_manager, G_TYPE_OBJECT,
+                               G_IMPLEMENT_INTERFACE (G_TYPE_LIST_MODEL, stamp_account_manager_list_model_init))
 
 enum {
-  ACCOUNT_ADDED,
-  ACCOUNT_REMOVED,
   ACCOUNT_CHANGED,
   LAST_SIGNAL,
 };
 
 static gint signals[LAST_SIGNAL] = { 0 };
+
+static GType
+stamp_account_manager_get_item_type (GListModel *model)
+{
+  return STAMP_TYPE_ACCOUNT;
+}
+
+static guint
+stamp_account_manager_get_n_items (GListModel *model)
+{
+  return g_list_length (STAMP_ACCOUNT_MANAGER (model)->accounts);
+}
+
+static gpointer
+stamp_account_manager_get_item (GListModel *model,
+                                guint       position)
+{
+  gpointer account = g_list_nth_data (STAMP_ACCOUNT_MANAGER (model)->accounts, position);
+
+  return account ? g_object_ref (account) : NULL;
+}
+
+static void
+stamp_account_manager_list_model_init (GListModelInterface *iface)
+{
+  iface->get_item_type = stamp_account_manager_get_item_type;
+  iface->get_n_items = stamp_account_manager_get_n_items;
+  iface->get_item = stamp_account_manager_get_item;
+}
 
 static void
 on_account_ready (GObject      *src,
@@ -160,18 +190,6 @@ stamp_account_manager_class_init (StampAccountManagerClass *klass)
 
   object_class->dispose = stamp_account_manager_dispose;
 
-  signals[ACCOUNT_ADDED] = g_signal_new ("account-added", G_OBJECT_CLASS_TYPE (klass),
-                                         G_SIGNAL_RUN_FIRST | G_SIGNAL_RUN_LAST,
-                                         0, NULL, NULL, NULL,
-                                         G_TYPE_NONE,
-                                         1, STAMP_TYPE_ACCOUNT);
-
-  signals[ACCOUNT_REMOVED] = g_signal_new ("account-removed", G_OBJECT_CLASS_TYPE (klass),
-                                           G_SIGNAL_RUN_FIRST | G_SIGNAL_RUN_LAST,
-                                           0, NULL, NULL, NULL,
-                                           G_TYPE_NONE,
-                                           1, STAMP_TYPE_ACCOUNT);
-
   signals[ACCOUNT_CHANGED] = g_signal_new ("account-changed", G_OBJECT_CLASS_TYPE (klass),
                                            G_SIGNAL_RUN_FIRST | G_SIGNAL_RUN_LAST,
                                            0, NULL, NULL, NULL,
@@ -215,7 +233,7 @@ stamp_account_manager_load_async (StampAccountManager *self,
 
     g_debug ("%s: Loading account %s", G_STRFUNC, stamp_account_get_name (account));
     self->accounts = g_list_append (self->accounts, g_object_ref (account));
-    g_signal_emit (self, signals[ACCOUNT_ADDED], 0, account, NULL);
+    g_list_model_items_changed (G_LIST_MODEL (self), g_list_length (self->accounts) - 1, 0, 1);
 
     stamp_account_init_async (g_object_ref (account), self->cancellable, on_account_ready, self);
   }
@@ -267,13 +285,16 @@ gboolean
 stamp_account_manager_remove_by_service (StampAccountManager *self,
                                          CamelService        *service)
 {
-  for (GList *iter = self->accounts; iter && iter->data; iter = g_list_next (iter)) {
+  guint position = 0;
+
+  for (GList *iter = self->accounts; iter && iter->data; iter = g_list_next (iter), position++) {
     StampAccount *account = STAMP_ACCOUNT (iter->data);
     StampMailService *mail_service = stamp_account_get_mail_service (account);
 
     if (stamp_mail_service_get_service (mail_service) == service) {
-      g_signal_emit (self, signals[ACCOUNT_REMOVED], 0, account, NULL);
       self->accounts = g_list_remove (self->accounts, account);
+      g_list_model_items_changed (G_LIST_MODEL (self), position, 1, 0);
+      g_object_unref (account);
       return TRUE;
     }
   }
