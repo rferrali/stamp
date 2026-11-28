@@ -693,7 +693,7 @@ rebuild_category_actions (StampConversationList *self)
     action_name = g_strdup_printf ("cat-%s", name->str);
     action = g_simple_action_new_stateful (action_name, NULL, g_variant_new_boolean (FALSE));
 
-    g_signal_connect (action, "activate", G_CALLBACK (on_category_toggled), self);
+    g_signal_connect_object (action, "activate", G_CALLBACK (on_category_toggled), self, G_CONNECT_DEFAULT);
     g_action_map_add_action (map, G_ACTION (action));
 
     g_ptr_array_add (names, g_strdup (action_name));
@@ -2190,7 +2190,7 @@ on_setup_list_item (GtkListItemFactory *factory,
   row_data->list_item = list_item;
   g_object_set_data_full (G_OBJECT (long_press), "row-data", row_data, g_free);
   gtk_gesture_single_set_touch_only (GTK_GESTURE_SINGLE (long_press), TRUE);
-  g_signal_connect (long_press, "pressed", G_CALLBACK (on_long_press_pressed), self);
+  g_signal_connect_object (long_press, "pressed", G_CALLBACK (on_long_press_pressed), self, G_CONNECT_DEFAULT);
   gtk_widget_add_controller (row, GTK_EVENT_CONTROLLER (long_press));
 
   g_signal_connect_object (row, "mark-read", G_CALLBACK (on_row_mark_read), self, G_CONNECT_DEFAULT);
@@ -2199,9 +2199,9 @@ on_setup_list_item (GtkListItemFactory *factory,
 
   drag_source = gtk_drag_source_new ();
   gtk_drag_source_set_actions (drag_source, GDK_ACTION_MOVE);
-  g_signal_connect (drag_source, "prepare", G_CALLBACK (on_conversation_drag_prepare), list_item);
-  g_signal_connect (drag_source, "drag-begin", G_CALLBACK (on_conversation_drag_begin), row);
-  g_signal_connect (drag_source, "drag-cancel", G_CALLBACK (on_conversation_drag_cancel), row);
+  g_signal_connect_object (drag_source, "prepare", G_CALLBACK (on_conversation_drag_prepare), list_item, G_CONNECT_DEFAULT);
+  g_signal_connect_object (drag_source, "drag-begin", G_CALLBACK (on_conversation_drag_begin), row, G_CONNECT_DEFAULT);
+  g_signal_connect_object (drag_source, "drag-cancel", G_CALLBACK (on_conversation_drag_cancel), row, G_CONNECT_DEFAULT);
   gtk_widget_add_controller (row, GTK_EVENT_CONTROLLER (drag_source));
 
   g_object_bind_property (list_item, "selected", row, "selected", G_BINDING_SYNC_CREATE);
@@ -2259,7 +2259,7 @@ on_bind_list_item (GtkListItemFactory *factory,
 
   check_button = stamp_conversation_row_get_check_button (STAMP_CONVERSATION_ROW (row));
   gtk_check_button_set_active (check_button, gtk_list_item_get_selected (list_item));
-  g_signal_connect (check_button, "toggled", G_CALLBACK (on_check_toggled), list_item);
+  g_signal_connect_object (check_button, "toggled", G_CALLBACK (on_check_toggled), list_item, G_CONNECT_DEFAULT);
 
   g_hash_table_add (self->bound_list_items, list_item);
 
@@ -3137,7 +3137,7 @@ stamp_conversation_list_init (StampConversationList *self)
   self->important_first = g_settings_get_boolean (STAMP_SETTINGS_MAIL, STAMP_PREFS_MAIL_IMPORTANT_FIRST);
   g_signal_connect_object (STAMP_SETTINGS_MAIL, "changed::" STAMP_PREFS_MAIL_IMPORTANT_FIRST, G_CALLBACK (on_important_first_changed), self, G_CONNECT_DEFAULT);
 
-  g_signal_connect (G_LIST_MODEL (sort_model), "items-changed", G_CALLBACK (on_items_changed), self);
+  g_signal_connect_object (G_LIST_MODEL (sort_model), "items-changed", G_CALLBACK (on_items_changed), self, G_CONNECT_DEFAULT);
 
   rebuild_category_actions (self);
 
