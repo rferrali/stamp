@@ -51,6 +51,7 @@ typedef struct {
 } SendScheduledData;
 
 static guint scheduler_timer_id = 0;
+static StampAccountManager *scheduler_manager = NULL;
 static gchar *scheduler_dir = NULL;
 
 static gchar *
@@ -329,7 +330,7 @@ send_scheduled_entry (ScheduledEntry *entry)
     return;
   }
 
-  accounts = stamp_account_manager_get_accounts (stamp_session_get_account_manager (stamp_session_get_default ()));
+  accounts = stamp_account_manager_get_accounts (scheduler_manager);
   for (GList *iter = accounts; iter && iter->data; iter = g_list_next (iter)) {
     StampAccount *cur = STAMP_ACCOUNT (iter->data);
 
@@ -404,10 +405,14 @@ stamp_scheduler_get_pending_count (void)
 }
 
 gboolean
-stamp_scheduler_init (void)
+stamp_scheduler_init (StampAccountManager *manager)
 {
+  g_return_val_if_fail (STAMP_IS_ACCOUNT_MANAGER (manager), FALSE);
+
   if (scheduler_timer_id != 0)
     return TRUE;
+
+  scheduler_manager = g_object_ref (manager);
 
   g_mkdir_with_parents (get_scheduler_dir (), 0700);
 
@@ -422,6 +427,7 @@ void
 stamp_scheduler_shutdown (void)
 {
   g_clear_handle_id (&scheduler_timer_id, g_source_remove);
+  g_clear_object (&scheduler_manager);
 
   g_clear_pointer (&scheduler_dir, g_free);
 }

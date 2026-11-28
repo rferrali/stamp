@@ -801,7 +801,6 @@ stamp_mail_view_init (StampMailView *self)
   g_signal_connect_swapped (self->message_list, "navigate-back",
                             G_CALLBACK (stamp_mail_view_navigate_back), self);
 
-  stamp_scheduler_init ();
 }
 
 void
@@ -812,6 +811,7 @@ stamp_mail_view_set_account_manager (StampMailView       *self,
 
   stamp_folder_list_set_account_manager (self->folder_list, manager);
   stamp_conversation_list_set_account_manager (self->conversation_list, manager);
+  stamp_scheduler_init (manager);
 }
 
 GtkWidget *

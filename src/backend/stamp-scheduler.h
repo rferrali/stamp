@@ -22,12 +22,13 @@
 #include <camel/camel.h>
 #include <glib.h>
 
+#include "stamp-account-manager.h"
 #include "stamp-account.h"
 
 G_BEGIN_DECLS
 
 gboolean
-stamp_scheduler_init (void);
+stamp_scheduler_init (StampAccountManager *manager);
 
 void
 stamp_scheduler_shutdown (void);
