@@ -82,12 +82,17 @@ enum {
   MAIL_REMOVED,
   BOOK_ADDED,
   BOOK_REMOVED,
-  COLOR_CHANGED,
   CATEGORIES_CHANGED,
   LAST_SIGNAL,
 };
 
+typedef enum {
+  PROP_COLOR_CLASS = 1,
+  N_PROPS,
+} StampAccountProps;
+
 static gint signals[LAST_SIGNAL] = { 0 };
+static GParamSpec *props[N_PROPS] = { NULL, };
 
 static void
 init_context_free (InitContext *ctx)
@@ -168,6 +173,23 @@ stamp_account_mail_service_free (gpointer data)
 }
 
 static void
+stamp_account_get_property (GObject    *object,
+                            guint       prop_id,
+                            GValue     *value,
+                            GParamSpec *pspec)
+{
+  StampAccount *self = STAMP_ACCOUNT (object);
+
+  switch ((StampAccountProps)prop_id) {
+    case PROP_COLOR_CLASS:
+      g_value_set_string (value, stamp_account_get_color_class (self));
+      break;
+    case N_PROPS:
+      G_OBJECT_WARN_INVALID_PROPERTY_ID (object, prop_id, pspec);
+  }
+}
+
+static void
 stamp_account_dispose (GObject *object)
 {
   StampAccount *self = STAMP_ACCOUNT (object);
@@ -201,6 +223,7 @@ stamp_account_class_init (StampAccountClass *klass)
   GObjectClass *object_class = G_OBJECT_CLASS (klass);
 
   object_class->dispose = stamp_account_dispose;
+  object_class->get_property = stamp_account_get_property;
 
   signals[MAIL_ADDED] = g_signal_new ("mail-added", G_OBJECT_CLASS_TYPE (klass),
                                       G_SIGNAL_RUN_FIRST | G_SIGNAL_RUN_LAST,
@@ -226,16 +249,15 @@ stamp_account_class_init (StampAccountClass *klass)
                                         G_TYPE_NONE,
                                         2, STAMP_TYPE_ACCOUNT,
                                         G_TYPE_POINTER);
-  signals[COLOR_CHANGED] = g_signal_new ("color-changed", G_OBJECT_CLASS_TYPE (klass),
-                                         G_SIGNAL_RUN_FIRST,
-                                         0, NULL, NULL, NULL,
-                                         G_TYPE_NONE,
-                                         0);
   signals[CATEGORIES_CHANGED] = g_signal_new ("categories-changed", G_OBJECT_CLASS_TYPE (klass),
                                               G_SIGNAL_RUN_FIRST,
                                               0, NULL, NULL, NULL,
                                               G_TYPE_NONE,
                                               0);
+
+  props[PROP_COLOR_CLASS] = g_param_spec_string ("color-class", NULL, NULL, NULL,
+                                                 G_PARAM_READABLE | G_PARAM_EXPLICIT_NOTIFY | G_PARAM_STATIC_STRINGS);
+  g_object_class_install_properties (object_class, N_PROPS, props);
 }
 
 #define NUMBER_OF_COLORS 14
@@ -340,7 +362,7 @@ stamp_account_update_color (StampAccount *self)
   update_color_class (self);
 
   if (g_strcmp0 (old_color, self->color_class) != 0)
-    g_signal_emit (self, signals[COLOR_CHANGED], 0);
+    g_object_notify_by_pspec (G_OBJECT (self), props[PROP_COLOR_CLASS]);
 }
 
 static void

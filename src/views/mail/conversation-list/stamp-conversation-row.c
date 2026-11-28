@@ -715,6 +715,7 @@ set_avatar (StampConversationRow *self,
 
 static void
 on_account_color_changed (StampAccount         *account,
+                          GParamSpec           *pspec,
                           StampConversationRow *self)
 {
   if (self->account_color_class)
@@ -853,7 +854,7 @@ stamp_conversation_row_bind_mail (StampConversationRow  *self,
     gtk_label_set_text (GTK_LABEL (self->account_pill), stamp_account_get_name (account));
     gtk_widget_set_visible (GTK_WIDGET (self->account_pill), TRUE);
 
-    g_signal_connect_object (account, "color-changed",
+    g_signal_connect_object (account, "notify::color-class",
                              G_CALLBACK (on_account_color_changed), self,
                              G_CONNECT_DEFAULT);
   }
