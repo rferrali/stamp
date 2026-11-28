@@ -21,7 +21,8 @@
 
 gboolean
 stamp_conversation_search_matches (const gchar        *query,
-                                   const gchar *const *fields)
+                                   const gchar *const *fields,
+                                   gsize               n_fields)
 {
   g_autofree gchar *folded = NULL;
   g_auto (GStrv) words = NULL;
@@ -38,10 +39,10 @@ stamp_conversation_search_matches (const gchar        *query,
     if (!*words[i])
       continue;
 
-    for (guint f = 0; fields && fields[f] && !found; f++) {
+    for (guint f = 0; fields && f < n_fields && !found; f++) {
       g_autofree gchar *field = NULL;
 
-      if (!*fields[f])
+      if (!fields[f] || !*fields[f])
         continue;
 
       field = g_utf8_strdown (fields[f], -1);

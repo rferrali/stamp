@@ -432,10 +432,9 @@ filter_func (gpointer object,
       stamp_conversation_item_get_subject (item),
       mail,
       stamp_conversation_item_get_preview (item),
-      NULL
     };
 
-    if (!stamp_conversation_search_matches (search_text, fields))
+    if (!stamp_conversation_search_matches (search_text, fields, G_N_ELEMENTS (fields)))
       return FALSE;
   }
 

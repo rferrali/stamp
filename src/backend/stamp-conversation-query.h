@@ -23,9 +23,17 @@
 
 G_BEGIN_DECLS
 
+/* GTK-free search and ordering rules for the conversation list */
+
+/*
+ * Returns TRUE if every whitespace separated word of @query occurs
+ * (case-insensitively) in at least one of @fields (@n_fields entries). NULL or empty fields are
+ * skipped and an empty @query matches everything.
+ */
 gboolean
 stamp_conversation_search_matches (const gchar        *query,
-                                   const gchar *const *fields);
+                                   const gchar *const *fields,
+                                   gsize               n_fields);
 
 gint
 stamp_conversation_compare (gboolean important1,
