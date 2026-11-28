@@ -1546,6 +1546,15 @@ on_composer_field_changed (GObject    *object,
 }
 
 static void
+watch_recipient_fields (StampComposer *self)
+{
+  GtkWidget *fields[] = { self->to, self->cc, self->bcc };
+
+  for (guint i = 0; i < G_N_ELEMENTS (fields); i++)
+    g_signal_connect_object (fields[i], "notify::has-entries", G_CALLBACK (on_composer_field_changed), self, G_CONNECT_DEFAULT);
+}
+
+static void
 on_attachment_destroy (GtkWidget *widget,
                        gpointer   user_data)
 {
@@ -2333,9 +2342,7 @@ stamp_composer_init (StampComposer *self)
   g_simple_action_set_enabled (G_SIMPLE_ACTION (action), FALSE);
   g_object_bind_property (self->to, "has-entries", action, "enabled", G_BINDING_SYNC_CREATE);
 
-  g_signal_connect_object (self->to, "notify::has-entries", G_CALLBACK (on_composer_field_changed), self, G_CONNECT_DEFAULT);
-  g_signal_connect_object (self->cc, "notify::has-entries", G_CALLBACK (on_composer_field_changed), self, G_CONNECT_DEFAULT);
-  g_signal_connect_object (self->bcc, "notify::has-entries", G_CALLBACK (on_composer_field_changed), self, G_CONNECT_DEFAULT);
+  watch_recipient_fields (self);
 
   update_save_template_action (self);
 
