@@ -23,6 +23,7 @@
 #include <camel/camel.h>
 
 #include "stamp-account.h"
+#include "stamp-session.h"
 #include "stamp-webview.h"
 
 G_BEGIN_DECLS
@@ -39,9 +40,11 @@ typedef enum {
   STAMP_COMPOSER_TEMPLATE,
 } StampComposerType;
 
-GtkWidget *stamp_composer_new (StampAccount *account);
+GtkWidget *stamp_composer_new (StampSession *session,
+                               StampAccount *account);
 
-GtkWidget *stamp_composer_new_with_quote (StampComposerType       type,
+GtkWidget *stamp_composer_new_with_quote (StampSession           *session,
+                                          StampComposerType       type,
                                           const gchar             *uid,
                                           StampAccount           *account,
                                           StampWebView           *webview,

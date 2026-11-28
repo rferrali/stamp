@@ -1338,7 +1338,8 @@ on_message_body (GObject      *source,
     return;
   }
 
-  composer = stamp_composer_new_with_quote (data->type,
+  composer = stamp_composer_new_with_quote (stamp_session_from_account (self->account),
+                                            data->type,
                                             stamp_message_list_item_get_uid (self),
                                             self->account,
                                             stamp_message_list_item_get_web_view (self),
@@ -1361,7 +1362,7 @@ stamp_message_list_item_compose (StampMessageListItem *self,
   if (type == STAMP_COMPOSER_NEW) {
     GtkWidget *composer;
 
-    composer = stamp_composer_new (self->account);
+    composer = stamp_composer_new (stamp_session_from_account (self->account), self->account);
     gtk_window_present (GTK_WINDOW (composer));
     return;
   }
@@ -1458,7 +1459,7 @@ on_unsubscribe_response (GtkWidget *dialog,
     if (self->unsubscribe->method == STAMP_MIME_UNSUBSCRIBE_HTTP) {
       stamp_mime_parser_send_unsubscribe (self->parser, self->unsubscribe, self->cancellable);
     } else {
-      GtkWidget *composer = stamp_composer_new (self->account);
+      GtkWidget *composer = stamp_composer_new (stamp_session_from_account (self->account), self->account);
 
       stamp_composer_set_to (STAMP_COMPOSER (composer), self->unsubscribe->mailto);
       gtk_window_present (GTK_WINDOW (composer));

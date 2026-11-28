@@ -469,6 +469,18 @@ stamp_session_set_credentials_func (StampSession                *self,
   self->credentials_data = user_data;
 }
 
+StampSession *
+stamp_session_from_account (StampAccount *account)
+{
+  CamelSession *session;
+
+  g_return_val_if_fail (STAMP_IS_ACCOUNT (account), NULL);
+
+  session = stamp_account_get_session (account);
+
+  return STAMP_IS_SESSION (session) ? STAMP_SESSION (session) : NULL;
+}
+
 StampAccountManager *
 stamp_session_get_account_manager (StampSession *self)
 {

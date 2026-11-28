@@ -118,7 +118,7 @@ stamp_application_open_composer (StampApplication *self,
 
   to = g_uri_unescape_string (g_uri_get_path (mailto), NULL);
 
-  composer = stamp_composer_new (NULL);
+  composer = stamp_composer_new (self->session, NULL);
   stamp_composer_set_to (STAMP_COMPOSER (composer), to);
   gtk_window_present (GTK_WINDOW (composer));
 

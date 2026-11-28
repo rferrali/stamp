@@ -131,7 +131,7 @@ on_compose_activate (GSimpleAction *action,
                      gpointer       user_data)
 {
   StampTag *self = STAMP_TAG (user_data);
-  GtkWidget *composer = stamp_composer_new (self->account);
+  GtkWidget *composer = stamp_composer_new (stamp_session_from_account (self->account), self->account);
 
   stamp_composer_set_to (STAMP_COMPOSER (composer), self->mail);
   gtk_window_present (GTK_WINDOW (composer));

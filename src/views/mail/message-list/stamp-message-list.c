@@ -895,7 +895,8 @@ on_message_body (GObject      *source,
     return;
   }
 
-  composer = stamp_composer_new_with_quote (data->type,
+  composer = stamp_composer_new_with_quote (stamp_session_from_account (data->self->account),
+                                            data->type,
                                             stamp_message_list_item_get_uid (data->item),
                                             data->self->account,
                                             stamp_message_list_item_get_web_view (data->item),
@@ -941,7 +942,7 @@ stamp_message_list_compose (StampMessageList  *self,
   if (type == STAMP_COMPOSER_NEW) {
     GtkWidget *composer;
 
-    composer = stamp_composer_new (self->account);
+    composer = stamp_composer_new (stamp_session_from_account (self->account), self->account);
     gtk_window_present (GTK_WINDOW (composer));
     return;
   }

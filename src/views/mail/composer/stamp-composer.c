@@ -51,6 +51,9 @@
 struct _StampComposer {
   AdwApplicationWindow parent_instance;
 
+  StampSession *session;
+  StampAccount *initial_account;
+
   StampRichTextEditor *editor;
   StampWebView *webview;
   GtkWidget *emoji_chooser;
@@ -100,9 +103,11 @@ G_DEFINE_FINAL_TYPE (StampComposer, stamp_composer, ADW_TYPE_APPLICATION_WINDOW)
 
 typedef enum {
   PROP_ACCOUNT = 1,
+  PROP_SESSION,
+  N_PROPS,
 } StampComposerProps;
 
-static GParamSpec *props[PROP_ACCOUNT + 1] = { NULL, };
+static GParamSpec *props[N_PROPS] = { NULL, };
 
 enum {
   CLOSE_CANCELLED,
@@ -724,7 +729,7 @@ on_get_body_html (GObject      *source_object,
     CamelSession *session;
     ESource *identity = NULL;
 
-    session = CAMEL_SESSION (stamp_session_get_default ());
+    session = CAMEL_SESSION (self->session);
     if (account) {
       StampMailService *mail_service = stamp_account_get_mail_service (account);
 
@@ -887,7 +892,7 @@ on_schedule_get_body_html (GObject      *source_object,
     CamelSession *session;
     ESource *identity = NULL;
 
-    session = CAMEL_SESSION (stamp_session_get_default ());
+    session = CAMEL_SESSION (self->session);
     if (account) {
       StampMailService *mail_service = stamp_account_get_mail_service (account);
 
@@ -1437,7 +1442,7 @@ on_signature_activated (GSimpleAction *action,
   StampSignature *new_sig = NULL;
 
   if (target && target[0]) {
-    GList *sigs = stamp_signature_store_get_signatures (stamp_session_get_signature_store (stamp_session_get_default ()));
+    GList *sigs = stamp_signature_store_get_signatures (stamp_session_get_signature_store (self->session));
 
     for (GList *iter = sigs; iter && iter->data; iter = g_list_next (iter)) {
       StampSignature *s = (StampSignature *)iter->data;
@@ -1837,7 +1842,7 @@ load_from_combobox (StampComposer *self)
   GListStore *store;
   GList *accounts;
 
-  accounts = stamp_account_manager_get_accounts (stamp_session_get_account_manager (stamp_session_get_default ()));
+  accounts = stamp_account_manager_get_accounts (stamp_session_get_account_manager (self->session));
 
   store = g_list_store_new (STAMP_TYPE_COMPOSER_FROM);
 
@@ -2088,7 +2093,7 @@ on_load_changed (WebKitWebView   *view,
     g_autofree char *default_uid = g_settings_get_string (account_settings, STAMP_PREFS_MAIL_DEFAULT_SIGNATURE);
 
     if (default_uid && default_uid[0]) {
-      GList *sigs = stamp_signature_store_get_signatures (stamp_session_get_signature_store (stamp_session_get_default ()));
+      GList *sigs = stamp_signature_store_get_signatures (stamp_session_get_signature_store (self->session));
 
       for (GList *iter = sigs; iter && iter->data; iter = g_list_next (iter)) {
         StampSignature *sig = (StampSignature *)iter->data;
@@ -2174,7 +2179,7 @@ build_signature_menu (StampComposer *self)
 
   section = g_menu_new ();
 
-  sigs = stamp_signature_store_get_signatures (stamp_session_get_signature_store (stamp_session_get_default ()));
+  sigs = stamp_signature_store_get_signatures (stamp_session_get_signature_store (self->session));
   for (GList *iter = sigs; iter && iter->data; iter = g_list_next (iter)) {
     StampSignature *sig = (StampSignature *)iter->data;
 
@@ -2314,8 +2319,6 @@ stamp_composer_init (StampComposer *self)
   gtk_drop_down_set_list_factory (GTK_DROP_DOWN (self->from), selected_factory);
 
   g_signal_connect_object (self->from, "notify::selected-item", G_CALLBACK (on_from_selected_item), self, G_CONNECT_DEFAULT);
-  load_from_combobox (self);
-
   gtk_widget_grab_focus (self->to);
 
   g_signal_connect_object (self->editor, "changed", G_CALLBACK (on_editor_changed), self, G_CONNECT_DEFAULT);
@@ -2345,8 +2348,6 @@ stamp_composer_init (StampComposer *self)
   watch_recipient_fields (self);
 
   update_save_template_action (self);
-
-  build_signature_menu (self);
 
   controller = gtk_shortcut_controller_new ();
   /* The focused WebView consumes key events, so catch shortcuts before it */
@@ -2486,6 +2487,9 @@ stamp_composer_get_property (GObject    *object,
     case PROP_ACCOUNT:
       g_value_set_object (value, self->composer_from);
       break;
+    case PROP_SESSION:
+      g_value_set_object (value, self->session);
+      break;
   }
 }
 
@@ -2499,7 +2503,10 @@ stamp_composer_set_property (GObject      *object,
 
   switch ((StampComposerProps)property_id) {
     case PROP_ACCOUNT:
-      stamp_composer_set_composer_from_by_account (self, g_value_get_object (value));
+      g_set_object (&self->initial_account, g_value_get_object (value));
+      break;
+    case PROP_SESSION:
+      g_set_object (&self->session, g_value_get_object (value));
       break;
   }
 }
@@ -2527,8 +2534,24 @@ stamp_composer_dispose (GObject *object)
 
   g_cancellable_cancel (self->cancellable);
   g_clear_object (&self->cancellable);
+  g_clear_object (&self->session);
+  g_clear_object (&self->initial_account);
 
   G_OBJECT_CLASS (stamp_composer_parent_class)->dispose (object);
+}
+
+static void
+stamp_composer_constructed (GObject *object)
+{
+  StampComposer *self = STAMP_COMPOSER (object);
+
+  G_OBJECT_CLASS (stamp_composer_parent_class)->constructed (object);
+
+  load_from_combobox (self);
+  if (self->initial_account)
+    stamp_composer_set_composer_from_by_account (self, self->initial_account);
+  g_clear_object (&self->initial_account);
+  build_signature_menu (self);
 }
 
 static void
@@ -2541,6 +2564,7 @@ stamp_composer_class_init (StampComposerClass *klass)
 
   object_class->get_property = stamp_composer_get_property;
   object_class->set_property = stamp_composer_set_property;
+  object_class->constructed = stamp_composer_constructed;
   object_class->dispose = stamp_composer_dispose;
 
   signals[CLOSE_CANCELLED] = g_signal_new ("close-cancelled", G_TYPE_FROM_CLASS (klass),
@@ -2581,13 +2605,21 @@ stamp_composer_class_init (StampComposerClass *klass)
                                              STAMP_TYPE_ACCOUNT,
                                              G_PARAM_CONSTRUCT_ONLY | G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
-  g_object_class_install_properties (object_class, G_N_ELEMENTS (props), props);
+  props[PROP_SESSION] = g_param_spec_object ("session",
+                                             NULL,
+                                             NULL,
+                                             STAMP_TYPE_SESSION,
+                                             G_PARAM_CONSTRUCT_ONLY | G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+
+  g_object_class_install_properties (object_class, N_PROPS, props);
 }
 
 GtkWidget *
-stamp_composer_new (StampAccount *account)
+stamp_composer_new (StampSession *session,
+                    StampAccount *account)
 {
   StampComposer *self = g_object_new (STAMP_TYPE_COMPOSER,
+                                      "session", session,
                                       "account", account,
                                       "application", GTK_APPLICATION (g_application_get_default ()),
                                       NULL);
@@ -2745,7 +2777,7 @@ stamp_composer_set_quote_content (StampComposer          *self,
       guint64 timestamp;
 
       if (template_message) {
-        g_autoptr (StampMimeParser) parser = stamp_mime_parser_new (CAMEL_SESSION (stamp_session_get_default ()));
+        g_autoptr (StampMimeParser) parser = stamp_mime_parser_new (CAMEL_SESSION (self->session));
         CamelInternetAddress *template_cc = camel_mime_message_get_recipients (template_message, CAMEL_RECIPIENT_TYPE_CC);
         StampMimeBody *template_body;
 
@@ -2819,7 +2851,8 @@ stamp_composer_set_quote_content (StampComposer          *self,
 }
 
 GtkWidget *
-stamp_composer_new_with_quote (StampComposerType       type,
+stamp_composer_new_with_quote (StampSession           *session,
+                               StampComposerType       type,
                                const gchar            *uid,
                                StampAccount           *account,
                                StampWebView           *webview,
@@ -2828,7 +2861,7 @@ stamp_composer_new_with_quote (StampComposerType       type,
                                gchar                  *content_to_quote,
                                CamelMimeMessage       *template_message)
 {
-  GtkWidget *composer = g_object_new (STAMP_TYPE_COMPOSER, "account", account, "application", GTK_APPLICATION (g_application_get_default ()), NULL);
+  GtkWidget *composer = g_object_new (STAMP_TYPE_COMPOSER, "session", session, "account", account, "application", GTK_APPLICATION (g_application_get_default ()), NULL);
 
   stamp_composer_set_quote_content (STAMP_COMPOSER (composer),
                                     type,

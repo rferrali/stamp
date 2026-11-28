@@ -107,7 +107,7 @@ on_compose_activate (GSimpleAction *action,
 {
   StampMessageHeader *self = STAMP_MESSAGE_HEADER (user_data);
   g_autofree gchar *mail = g_strdup (gtk_label_get_text (GTK_LABEL (self->popover_email)));
-  GtkWidget *composer = stamp_composer_new (self->account);
+  GtkWidget *composer = stamp_composer_new (stamp_session_from_account (self->account), self->account);
 
   stamp_composer_set_to (STAMP_COMPOSER (composer), mail);
   gtk_window_present (GTK_WINDOW (composer));

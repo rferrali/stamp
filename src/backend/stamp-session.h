@@ -49,6 +49,10 @@ stamp_session_set_credentials_func (StampSession                *self,
 StampAccountManager *
 stamp_session_get_account_manager (StampSession *self);
 
+/* Session behind the account's manager, NULL if there is none */
+StampSession *
+stamp_session_from_account (StampAccount *account);
+
 StampSignatureStore *
 stamp_session_get_signature_store (StampSession *self);
 

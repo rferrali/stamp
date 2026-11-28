@@ -1544,7 +1544,7 @@ on_new_message (GObject  *button,
                 gpointer  user_data)
 {
   StampConversationList *self = STAMP_CONVERSATION_LIST (user_data);
-  GtkWidget *composer = stamp_composer_new (self->account);
+  GtkWidget *composer = stamp_composer_new (stamp_session_from_account (self->account), self->account);
   gtk_window_present (GTK_WINDOW (composer));
 }
 
