@@ -2490,6 +2490,8 @@ stamp_composer_get_property (GObject    *object,
     case PROP_SESSION:
       g_value_set_object (value, self->session);
       break;
+    case N_PROPS:
+      G_OBJECT_WARN_INVALID_PROPERTY_ID (object, property_id, pspec);
   }
 }
 
@@ -2508,6 +2510,8 @@ stamp_composer_set_property (GObject      *object,
     case PROP_SESSION:
       g_set_object (&self->session, g_value_get_object (value));
       break;
+    case N_PROPS:
+      G_OBJECT_WARN_INVALID_PROPERTY_ID (object, property_id, pspec);
   }
 }
 
