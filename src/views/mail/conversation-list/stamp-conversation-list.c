@@ -35,6 +35,7 @@
 #include "stamp-message-list.h"
 #include "stamp-session.h"
 #include "stamp-settings.h"
+#include "stamp-thread-tree.h"
 
 
 enum FilterMode {
@@ -158,27 +159,6 @@ enum {
 
 static gint signals[LAST_SIGNAL] = { 0 };
 
-static gboolean
-find_uid_in_thread_node (CamelFolderThreadNode *node,
-                         const gchar           *uid)
-{
-  CamelMessageInfo *info;
-
-  if (!node || !uid)
-    return FALSE;
-
-  info = camel_folder_thread_node_get_item (node);
-  if (info && g_strcmp0 (camel_message_info_get_uid (info), uid) == 0)
-    return TRUE;
-
-  for (CamelFolderThreadNode *child = camel_folder_thread_node_get_child (node); child; child = camel_folder_thread_node_get_next (child)) {
-    if (find_uid_in_thread_node (child, uid))
-      return TRUE;
-  }
-
-  return FALSE;
-}
-
 static StampConversationItem *
 stamp_conversation_item_find_item (GListStore  *store,
                                    const gchar *uid)
@@ -188,7 +168,7 @@ stamp_conversation_item_find_item (GListStore  *store,
   for (guint idx = 0; idx < list_len; idx++) {
     g_autoptr (StampConversationItem) item = g_list_model_get_item (G_LIST_MODEL (store), idx);
 
-    if (item && find_uid_in_thread_node (stamp_conversation_item_get_node (item), uid))
+    if (item && stamp_thread_tree_contains_uid (stamp_conversation_item_get_node (item), uid))
       return g_steal_pointer (&item);
   }
   return NULL;
@@ -215,26 +195,6 @@ on_collection_sources_changed (StampCollectionItem *collection,
                                gpointer             user_data);
 
 
-static const gchar *
-find_first_uid (CamelFolderThreadNode *node)
-{
-  CamelMessageInfo *info;
-
-  for (; node; node = camel_folder_thread_node_get_next (node)) {
-    const gchar *uid;
-
-    info = camel_folder_thread_node_get_item (node);
-    if (info)
-      return camel_message_info_get_uid (info);
-
-    uid = find_first_uid (camel_folder_thread_node_get_child (node));
-    if (uid)
-      return uid;
-  }
-
-  return NULL;
-}
-
 static void
 remember_selected_uid (StampConversationList *self)
 {
@@ -248,7 +208,7 @@ remember_selected_uid (StampConversationList *self)
   if (!item)
     return;
 
-  uid = find_first_uid (stamp_conversation_item_get_node (item));
+  uid = stamp_thread_tree_first_uid (stamp_conversation_item_get_node (item));
   if (uid)
     g_set_str (&self->restore_uid, uid);
 }
@@ -421,35 +381,6 @@ get_combined_thread (StampAccount *account,
                                         (CamelFolderThreadVoidFunc)camel_message_info_property_unlock);
 }
 
-
-static gboolean
-node_has_message_from_folder (CamelFolderThreadNode *node,
-                              CamelFolder           *folder)
-{
-  const CamelMessageInfo *info;
-
-  if (!node)
-    return FALSE;
-
-  info = camel_folder_thread_node_get_item (node);
-  if (info) {
-    g_autoptr (CamelFolderSummary) summary = NULL;
-    CamelFolder *msg_folder;
-
-    g_object_get (G_OBJECT (info), "summary", &summary, NULL);
-
-    msg_folder = camel_folder_summary_get_folder (summary);
-    if (msg_folder == folder)
-      return TRUE;
-  }
-
-  for (CamelFolderThreadNode *child = camel_folder_thread_node_get_child (node); child; child = camel_folder_thread_node_get_next (child)) {
-    if (node_has_message_from_folder (child, folder))
-      return TRUE;
-  }
-
-  return FALSE;
-}
 
 static gint
 sorter_func (gconstpointer a,
@@ -859,7 +790,7 @@ build_items (CamelFolderThread *thread,
     while (child) {
       StampConversationItem *item = stamp_conversation_item_new (thread, child, service_uid);
 
-      if (!node_has_message_from_folder (child, folder))
+      if (!stamp_thread_tree_has_message_from_folder (child, folder))
         stamp_conversation_item_set_hidden (item, TRUE);
 
       g_ptr_array_add (array, item);
@@ -1083,7 +1014,7 @@ display_thread (StampConversationList *self,
     for (guint idx = 0; idx < n_items && found == GTK_INVALID_LIST_POSITION; idx++) {
       g_autoptr (StampConversationItem) item = g_list_model_get_item (G_LIST_MODEL (self->single_selection), idx);
 
-      if (find_uid_in_thread_node (stamp_conversation_item_get_node (item), restore_uid))
+      if (stamp_thread_tree_contains_uid (stamp_conversation_item_get_node (item), restore_uid))
         found = idx;
     }
 
@@ -2827,49 +2758,6 @@ on_mark_unstarred (GSimpleAction *action,
   update_actions (self);
 }
 
-static GPtrArray *
-collect_messages (CamelFolderThreadNode *node,
-                  GPtrArray             *array)
-{
-  CamelFolderThreadNode *child = camel_folder_thread_node_get_child (node);
-
-  if (!array) {
-    array = g_ptr_array_new ();
-  }
-
-  g_ptr_array_add (array, node);
-
-  while (child) {
-    array = collect_messages (child, array);
-    child = camel_folder_thread_node_get_next (child);
-  }
-
-  return array;
-}
-
-static GPtrArray *
-collect_uids_for_folder (CamelFolderThreadNode *node,
-                         CamelFolder           *folder)
-{
-  GPtrArray *uids = g_ptr_array_new_with_free_func (g_free);
-  g_autoptr (GPtrArray) all = collect_messages (node, NULL);
-
-  for (guint i = 0; i < all->len; i++) {
-    CamelFolderThreadNode *child_node = all->pdata[i];
-    const CamelMessageInfo *info = camel_folder_thread_node_get_item (child_node);
-    g_autoptr (CamelFolderSummary) summary = NULL;
-    CamelFolder *msg_folder;
-
-    g_object_get (G_OBJECT (info), "summary", &summary, NULL);
-    msg_folder = camel_folder_summary_get_folder (summary);
-
-    if (msg_folder == folder)
-      g_ptr_array_add (uids, g_strdup (camel_message_info_get_uid (info)));
-  }
-
-  return uids;
-}
-
 static void
 on_transfer_messages_to (GObject      *source,
                          GAsyncResult *res,
@@ -2905,7 +2793,7 @@ stamp_conversation_list_move_conversation (StampConversationList *self,
 
   stamp_conversation_item_set_hidden (item, TRUE);
 
-  uid_array = collect_uids_for_folder (stamp_conversation_item_get_node (item), self->folder);
+  uid_array = stamp_thread_tree_collect_uids_for_folder (stamp_conversation_item_get_node (item), self->folder);
 
   g_list_model_items_changed (G_LIST_MODEL (self->list_store),
                               0,
@@ -2974,7 +2862,7 @@ on_move_folder (GSimpleAction *action,
     g_autoptr (GPtrArray) folder_uids = NULL;
 
     stamp_conversation_item_set_hidden (item, TRUE);
-    folder_uids = collect_uids_for_folder (stamp_conversation_item_get_node (item), self->folder);
+    folder_uids = stamp_thread_tree_collect_uids_for_folder (stamp_conversation_item_get_node (item), self->folder);
 
     for (guint ui = 0; ui < folder_uids->len; ui++)
       g_ptr_array_add (uid_array, g_strdup (g_ptr_array_index (folder_uids, ui)));
@@ -3034,7 +2922,7 @@ on_trash_folder (GSimpleAction *action,
   for (guint i = 0; i < n_items; i++) {
     StampConversationItem *item = STAMP_CONVERSATION_ITEM (g_list_model_get_item (G_LIST_MODEL (self->list_store), i));
     CamelFolderThreadNode *node = stamp_conversation_item_get_node (item);
-    g_autoptr (GPtrArray) folder_uids = collect_uids_for_folder (node, self->folder);
+    g_autoptr (GPtrArray) folder_uids = stamp_thread_tree_collect_uids_for_folder (node, self->folder);
 
     for (guint ui = 0; ui < folder_uids->len; ui++)
       g_ptr_array_add (uid_array, g_strdup (g_ptr_array_index (folder_uids, ui)));
@@ -3211,7 +3099,7 @@ stamp_conversation_list_mark_read (StampConversationList *self,
   for (gint idx = 0; idx < node_array->len; idx++) {
     CamelFolderThreadNode *child_node = node_array->pdata[idx];
 
-    array = collect_messages (child_node, array);
+    array = stamp_thread_tree_collect_nodes (child_node, array);
   }
 
   if (!array) {
@@ -3261,7 +3149,7 @@ stamp_conversation_list_mark_unread (StampConversationList *self,
   for (gint idx = 0; idx < node_array->len; idx++) {
     CamelFolderThreadNode *child_node = node_array->pdata[idx];
 
-    array = collect_messages (child_node, array);
+    array = stamp_thread_tree_collect_nodes (child_node, array);
   }
 
   if (!array) {
@@ -3386,7 +3274,7 @@ collect_trash_entries (StampConversationList *self,
   for (guint i = 0; i < items->len; i++) {
     StampConversationItem *child_item = STAMP_CONVERSATION_ITEM (items->pdata[i]);
     StampAccount *account = get_item_account (self, child_item);
-    g_autoptr (GPtrArray) all = collect_messages (stamp_conversation_item_get_node (child_item), NULL);
+    g_autoptr (GPtrArray) all = stamp_thread_tree_collect_nodes (stamp_conversation_item_get_node (child_item), NULL);
 
     if (!account)
       continue;
@@ -3505,7 +3393,7 @@ stamp_conversation_list_queue_move (StampConversationList *self,
 
       for (gint idx = 0; idx < node_array->len; idx++) {
         CamelFolderThreadNode *child_node = stamp_conversation_item_get_node (STAMP_CONVERSATION_ITEM (node_array->pdata[idx]));
-        g_autoptr (GPtrArray) folder_uids = collect_uids_for_folder (child_node, folder);
+        g_autoptr (GPtrArray) folder_uids = stamp_thread_tree_collect_uids_for_folder (child_node, folder);
 
         for (guint ui = 0; ui < folder_uids->len; ui++)
           g_ptr_array_add (flush_uids, g_strdup (g_ptr_array_index (folder_uids, ui)));
@@ -3560,7 +3448,7 @@ stamp_conversation_list_queue_move (StampConversationList *self,
 
     for (gint idx = 0; idx < node_array->len; idx++) {
       CamelFolderThreadNode *child_node = stamp_conversation_item_get_node (STAMP_CONVERSATION_ITEM (node_array->pdata[idx]));
-      g_autoptr (GPtrArray) folder_uids = collect_uids_for_folder (child_node, folder);
+      g_autoptr (GPtrArray) folder_uids = stamp_thread_tree_collect_uids_for_folder (child_node, folder);
 
       for (guint ui = 0; ui < folder_uids->len; ui++)
         g_ptr_array_add (entry->uids, g_strdup (g_ptr_array_index (folder_uids, ui)));
