@@ -941,8 +941,9 @@ stamp_message_list_compose (StampMessageList  *self,
 
   if (type == STAMP_COMPOSER_NEW) {
     GtkWidget *composer;
+    StampSession *session = self->account ? stamp_session_from_account (self->account) : stamp_session_get_default ();
 
-    composer = stamp_composer_new (stamp_session_from_account (self->account), self->account);
+    composer = stamp_composer_new (session, self->account);
     gtk_window_present (GTK_WINDOW (composer));
     return;
   }
