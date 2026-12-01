@@ -939,6 +939,16 @@ is_calendar_part (CamelMimePart *part)
   return ct && (camel_content_type_is (ct, "text", "calendar") || camel_content_type_is (ct, "application", "ics"));
 }
 
+/* Some clients, including Stamp before it wrapped the body in multipart/mixed,
+ * put attachments straight into the multipart/alternative. */
+static gboolean
+is_attachment_part (CamelMimePart *part)
+{
+  const gchar *disposition = camel_mime_part_get_disposition (part);
+
+  return disposition && g_ascii_strcasecmp (disposition, "attachment") == 0;
+}
+
 /* RFC 2046: the alternatives are ordered by increasing faithfulness, so pick
  * the last one we can display, preferring HTML (or a multipart wrapping it)
  * over plain text. Alternatives we cannot render, such as text/x-amp-html or
@@ -982,8 +992,9 @@ handle_multipart_alternative (StampMimeParser  *self,
     if (!child)
       continue;
 
-    /* Calendar parts are still handled so that invitations are recognized */
-    if (chosen >= 0 && (gint) idx != chosen && !is_calendar_part (child))
+    /* Calendar parts are still handled so that invitations are recognized,
+     * and attachments so that they can be opened */
+    if (chosen >= 0 && (gint) idx != chosen && !is_calendar_part (child) && !is_attachment_part (child))
       continue;
 
     if (g_cancellable_set_error_if_cancelled (cancellable, error))
