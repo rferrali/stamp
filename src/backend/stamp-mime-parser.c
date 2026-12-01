@@ -865,7 +865,10 @@ handle_attachment (StampMimeParser *self,
 
   disp = camel_mime_part_get_disposition (part);
   PARSER_LOG ("disposition: %s", disp);
-  att->is_inline = (disp && g_strcmp0 (disp, "inline") == 0);
+  /* Only images can be shown in the body; any other part, such as a PDF that
+   * Apple Mail sends with an inline disposition, has to be listed as an
+   * attachment or it cannot be opened at all. */
+  att->is_inline = FALSE;
 
   if (g_strcmp0 (type_lc, "application") == 0 && g_strcmp0 (sub_lc, "octet-stream") == 0) {
     att->mime_type = g_strdup ("application/octet-stream");
