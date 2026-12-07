@@ -964,9 +964,6 @@ display_thread (StampConversationList *self,
     adw_window_title_set_subtitle (ADW_WINDOW_TITLE (self->window_title), stamp_account_get_name (self->account));
   }
 
-  gtk_widget_set_visible (self->spinner, FALSE);
-  gtk_widget_set_margin_top (self->spinner, 12);
-
   if (!keep_scroll && g_list_model_get_n_items (G_LIST_MODEL (gtk_list_view_get_model (GTK_LIST_VIEW (self->listview)))) > 0)
     gtk_list_view_scroll_to (GTK_LIST_VIEW (self->listview), 0, GTK_LIST_SCROLL_FOCUS, NULL);
 
@@ -992,7 +989,6 @@ on_thread_built (GObject      *source_object,
 
     if (g_task_get_cancellable (task) == self->thread_cancellable) {
       self->building = FALSE;
-      gtk_widget_set_visible (self->spinner, FALSE);
     }
 
     return;
@@ -1029,7 +1025,6 @@ rebuild_list (StampConversationList *self)
 
   self->building = TRUE;
   update_stack_page (self);
-  gtk_widget_set_visible (self->spinner, TRUE);
 
   self->rebuild_again = FALSE;
   g_cancellable_cancel (self->thread_cancellable);
@@ -1087,6 +1082,8 @@ on_folder_refreshed (GObject      *source,
   if (folder == self->folder) {
     self->refreshing = FALSE;
     update_loading_progress (self);
+    gtk_widget_set_visible (self->spinner, FALSE);
+    gtk_widget_set_margin_top (self->spinner, 12);
   }
 
   if (!ok && g_error_matches (error, G_IO_ERROR, G_IO_ERROR_CANCELLED))
@@ -1418,7 +1415,6 @@ stamp_conversation_list_load_collection (StampConversationList *self,
 
   /* The pending callbacks release the shared collection data. */
   g_steal_pointer (&data);
-  gtk_widget_set_visible (self->spinner, TRUE);
 }
 
 StampAccount *
