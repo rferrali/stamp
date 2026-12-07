@@ -14,6 +14,18 @@ variables:
   MANIFEST_PATH: 'build-aux/org.tabos.stamp.json'
   RUNTIME_REPO: 'https://nightly.gnome.org/gnome-nightly.flatpakrepo'
 
+workflow:
+  auto_cancel:
+    on_new_commit: interruptible
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS
+      when: never
+    - if: $CI_COMMIT_BRANCH || $CI_COMMIT_TAG
+
+default:
+  interruptible: true
+
 stages:
   - check
   - build
@@ -58,6 +70,7 @@ build-flatpak:
   coverage: '/^lines: ([0-9.]+)%/'
   artifacts:
     when: always
+    expire_in: 1 week
     paths:
       - "*.flatpak"
       - "*.flatpak.sha256sum"
@@ -82,6 +95,10 @@ build-flatpak-aarch64:
   variables:
     GLYCIN_DISABLE_SANDBOX: 'i-know-the-risks'
     FLATPAK_VALIDATE_ICON: '$CI_PROJECT_DIR/.gitlab-ci/flatpak-validate-icon'
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH || $CI_COMMIT_TAG
+    - when: manual
+      allow_failure: true
 
 gobject-linter:
   stage: check
@@ -112,6 +129,7 @@ gobject-linter:
       exit "$status"
   artifacts:
     when: always
+    expire_in: 1 week
     paths:
       - gobject-linter-codequality.json
       - gobject-linter.log
@@ -120,14 +138,17 @@ gobject-linter:
 
 nightly:
   extends: '.publish_nightly'
+  interruptible: false
   needs: ['build-flatpak']
 
 nightly-aarch64:
   extends: '.publish_nightly'
+  interruptible: false
   needs: ['build-flatpak-aarch64']
 
 pages:
   stage: deploy
+  interruptible: false
   needs: [ "build-flatpak" ]
   script:
     - mkdir -p public
