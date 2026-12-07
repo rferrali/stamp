@@ -848,6 +848,12 @@ stamp_mail_view_show_toast (StampMailView *self,
   adw_toast_overlay_add_toast (self->toast_overlay, toast);
 }
 
+GObject *
+stamp_mail_view_get_unread_collection (StampMailView *self)
+{
+  return G_OBJECT (stamp_folder_list_get_collection (self->folder_list));
+}
+
 StampConversationList *
 stamp_mail_view_get_conversation_list (StampMailView *self)
 {

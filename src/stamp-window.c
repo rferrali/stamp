@@ -45,6 +45,7 @@ struct _StampWindow {
 
   AdwViewStack *app_view_stack;
   AdwViewStack *main_view_stack;
+  AdwViewStackPage *mail_stack_page;
   StampMailView *mail_view;
   StampContactView *contact_view;
 
@@ -68,6 +69,19 @@ on_open_settings_clicked (GtkWidget     *listbox,
                           StampWindow   *self)
 {
   stamp_launch_goa ();
+}
+
+static void
+on_mail_unread_changed (GObject    *object,
+                        GParamSpec *pspec,
+                        gpointer    user_data)
+{
+  StampWindow *self = STAMP_WINDOW (user_data);
+  guint unread = 0;
+
+  g_object_get (object, "unread", &unread, NULL);
+  adw_view_stack_page_set_needs_attention (self->mail_stack_page, unread > 0);
+  adw_view_stack_page_set_badge_number (self->mail_stack_page, unread);
 }
 
 static void
@@ -223,6 +237,7 @@ stamp_window_class_init (StampWindowClass *klass)
 
   gtk_widget_class_bind_template_child (widget_class, StampWindow, app_view_stack);
   gtk_widget_class_bind_template_child (widget_class, StampWindow, main_view_stack);
+  gtk_widget_class_bind_template_child (widget_class, StampWindow, mail_stack_page);
   gtk_widget_class_bind_template_child (widget_class, StampWindow, mail_view);
   gtk_widget_class_bind_template_child (widget_class, StampWindow, contact_view);
 
@@ -253,10 +268,15 @@ stamp_is_running_inside_flatpak (void)
 static void
 stamp_window_init (StampWindow *self)
 {
+  GObject *collection;
   XdpPortal *portal = xdp_portal_new ();
   g_autoptr (XdpParent) parent_window = xdp_parent_new_gtk (GTK_WINDOW (self));
 
   gtk_widget_init_template (GTK_WIDGET (self));
+
+  collection = stamp_mail_view_get_unread_collection (self->mail_view);
+  g_signal_connect_object (collection, "notify::unread", G_CALLBACK (on_mail_unread_changed), self, G_CONNECT_DEFAULT);
+  on_mail_unread_changed (G_OBJECT (collection), NULL, self);
 
   g_signal_connect (self, "close-request", G_CALLBACK (on_close_request), self);
 

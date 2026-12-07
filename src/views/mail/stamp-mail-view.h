@@ -49,6 +49,9 @@ void
 stamp_mail_view_show_toast (StampMailView *self,
                             const gchar    *message);
 
+GObject *
+stamp_mail_view_get_unread_collection (StampMailView *self);
+
 StampConversationList *
 stamp_mail_view_get_conversation_list (StampMailView *self);
 

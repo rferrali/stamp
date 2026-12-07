@@ -34,6 +34,9 @@ G_DECLARE_FINAL_TYPE (StampFolderList, stamp_folder_list, STAMP, FOLDER_LIST, Ad
 GtkWidget *
 stamp_folder_list_new (void);
 
+StampCollectionItem *
+stamp_folder_list_get_collection (StampFolderList *self);
+
 void
 stamp_folder_list_set_account_manager (StampFolderList     *self,
                                        StampAccountManager *manager);

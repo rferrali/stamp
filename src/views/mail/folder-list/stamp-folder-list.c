@@ -195,6 +195,12 @@ find_inbox_full_name (GListStore *store)
   return NULL;
 }
 
+StampCollectionItem *
+stamp_folder_list_get_collection (StampFolderList *self)
+{
+  return self->collection;
+}
+
 static void
 sync_collection_for_account (StampFolderList  *self,
                              StampAccountItem *account_item)
