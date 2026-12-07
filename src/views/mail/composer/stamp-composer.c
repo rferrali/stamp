@@ -2120,8 +2120,11 @@ on_accept (GtkDropTarget *self,
            GdkDrop       *drop,
            gpointer       user_data)
 {
-  return gdk_content_formats_contain_gtype (gdk_drop_get_formats (drop),
-                                            GDK_TYPE_FILE_LIST);
+  if (gdk_drop_get_drag (drop))
+    return FALSE;
+
+  return gdk_content_formats_match (gtk_drop_target_get_formats (self),
+                                    gdk_drop_get_formats (drop));
 }
 
 static gboolean
