@@ -474,6 +474,9 @@ stamp_session_from_account (StampAccount *account)
 {
   CamelSession *session;
 
+  if (!account)
+    return stamp_session_get_default ();
+
   g_return_val_if_fail (STAMP_IS_ACCOUNT (account), NULL);
 
   session = stamp_account_get_session (account);
