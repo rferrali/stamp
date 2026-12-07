@@ -53,6 +53,20 @@
   color: var(--destructive-fg-color);
 }
 
+.swipe-action.success {
+  background-color: alpha(var(--success-bg-color), 0.18);
+  color: var(--success-color);
+}
+
+.swipe-action.success.ready {
+  background-color: var(--success-bg-color);
+  color: var(--success-fg-color);
+}
+
+.swipe-action.success.ready image {
+  color: var(--success-fg-color);
+}
+
 .swipe-action image {
   transition: transform 120ms ease-out;
 }

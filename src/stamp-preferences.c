@@ -63,7 +63,7 @@ on_signatures_activated (AdwActionRow *row,
   adw_preferences_dialog_push_subpage (ADW_PREFERENCES_DIALOG (self), ADW_NAVIGATION_PAGE (stamp_preferences_signatures_new (self->signature_store)));
 }
 
-static const gchar *swipe_action_names[] = { "none", "toggle-read", "trash" };
+static const gchar *swipe_action_names[] = { "none", "toggle-read", "trash", "archive" };
 
 static gboolean
 swipe_action_get_mapping (GValue   *value,

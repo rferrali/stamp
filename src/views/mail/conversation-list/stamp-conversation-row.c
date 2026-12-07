@@ -33,6 +33,7 @@ typedef enum {
   SWIPE_ACTION_NONE,
   SWIPE_ACTION_TOGGLE_READ,
   SWIPE_ACTION_TRASH,
+  SWIPE_ACTION_ARCHIVE,
 } SwipeAction;
 
 #define SWIPE_DISTANCE 96
@@ -100,6 +101,7 @@ enum {
   MARK_READ,
   MARK_UNREAD,
   TRASH,
+  ARCHIVE,
   LAST_SIGNAL
 };
 
@@ -208,6 +210,8 @@ get_swipe_action (const gchar *key)
     return SWIPE_ACTION_TOGGLE_READ;
   if (g_strcmp0 (name, "trash") == 0)
     return SWIPE_ACTION_TRASH;
+  if (g_strcmp0 (name, "archive") == 0)
+    return SWIPE_ACTION_ARCHIVE;
 
   return SWIPE_ACTION_NONE;
 }
@@ -229,6 +233,7 @@ update_action_widget (StampConversationRow *self,
 {
   gtk_widget_remove_css_class (box, "accent");
   gtk_widget_remove_css_class (box, "error");
+  gtk_widget_remove_css_class (box, "success");
 
   switch (action) {
     case SWIPE_ACTION_TOGGLE_READ:
@@ -240,6 +245,11 @@ update_action_widget (StampConversationRow *self,
       gtk_widget_add_css_class (box, "error");
       set_action_label (label, _("Trash"));
       gtk_image_set_from_icon_name (image, "user-trash-symbolic");
+      break;
+    case SWIPE_ACTION_ARCHIVE:
+      gtk_widget_add_css_class (box, "success");
+      set_action_label (label, _("Archive"));
+      gtk_image_set_from_icon_name (image, "mail-archive-symbolic");
       break;
     case SWIPE_ACTION_NONE:
       break;
@@ -285,6 +295,9 @@ trigger_swipe_action (StampConversationRow *self,
       break;
     case SWIPE_ACTION_TRASH:
       g_signal_emit (self, signals[TRASH], 0);
+      break;
+    case SWIPE_ACTION_ARCHIVE:
+      g_signal_emit (self, signals[ARCHIVE], 0);
       break;
     case SWIPE_ACTION_NONE:
       break;
@@ -578,6 +591,11 @@ stamp_conversation_row_class_init (StampConversationRowClass *klass)
                                  0, NULL, NULL, NULL,
                                  G_TYPE_NONE,
                                  0);
+  signals[ARCHIVE] = g_signal_new ("archive", G_OBJECT_CLASS_TYPE (klass),
+                                   G_SIGNAL_RUN_FIRST | G_SIGNAL_RUN_LAST,
+                                   0, NULL, NULL, NULL,
+                                   G_TYPE_NONE,
+                                   0);
 }
 
 void

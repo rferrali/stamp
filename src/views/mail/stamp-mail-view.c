@@ -335,6 +335,16 @@ on_conversation_trash (GtkWidget             *object,
 }
 
 static void
+on_conversation_archive (GtkWidget             *object,
+                         StampConversationItem *item,
+                         gpointer               user_data)
+{
+  StampMailView *self = STAMP_MAIL_VIEW (user_data);
+
+  move_pending (self, item, STAMP_PENDING_MOVE_ARCHIVE);
+}
+
+static void
 stamp_mail_view_dispose (GObject *object)
 {
   StampMailView *self = STAMP_MAIL_VIEW (object);
@@ -461,6 +471,7 @@ stamp_mail_view_class_init (StampMailViewClass *klass)
   gtk_widget_class_bind_template_callback (widget_class, on_collection_selected);
   gtk_widget_class_bind_template_callback (widget_class, on_conversation_selected);
   gtk_widget_class_bind_template_callback (widget_class, on_conversation_trash);
+  gtk_widget_class_bind_template_callback (widget_class, on_conversation_archive);
 }
 
 static void

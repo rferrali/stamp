@@ -153,6 +153,7 @@ static GParamSpec *properties[PROP_STATE + 1];
 enum {
   CONVERSATION_SELECTED,
   CONVERSATION_TRASH,
+  CONVERSATION_ARCHIVE,
   REFRESH_STATE,
   LAST_SIGNAL
 };
@@ -1517,6 +1518,17 @@ on_row_trash (GtkWidget *widget,
   g_signal_emit (self, signals[CONVERSATION_TRASH], 0, item);
 }
 
+static void
+on_row_archive (GtkWidget *widget,
+                gpointer   user_data)
+{
+  StampConversationList *self = STAMP_CONVERSATION_LIST (user_data);
+  StampConversationRow *row = STAMP_CONVERSATION_ROW (widget);
+  StampConversationItem *item = stamp_conversation_row_get_item (row);
+
+  g_signal_emit (self, signals[CONVERSATION_ARCHIVE], 0, item);
+}
+
 typedef struct {
   StampConversationList *self;
   GtkListItem *list_item;
@@ -2062,6 +2074,7 @@ on_setup_list_item (GtkListItemFactory *factory,
   g_signal_connect_object (row, "mark-read", G_CALLBACK (on_row_mark_read), self, G_CONNECT_DEFAULT);
   g_signal_connect_object (row, "mark-unread", G_CALLBACK (on_row_mark_unread), self, G_CONNECT_DEFAULT);
   g_signal_connect_object (row, "trash", G_CALLBACK (on_row_trash), self, G_CONNECT_DEFAULT);
+  g_signal_connect_object (row, "archive", G_CALLBACK (on_row_archive), self, G_CONNECT_DEFAULT);
 
   drag_source = gtk_drag_source_new ();
   gtk_drag_source_set_actions (drag_source, GDK_ACTION_MOVE);
@@ -2415,6 +2428,11 @@ stamp_conversation_list_class_init (StampConversationListClass *klass)
                                               0, NULL, NULL, NULL,
                                               G_TYPE_NONE,
                                               1, STAMP_TYPE_CONVERSATION_ITEM);
+  signals[CONVERSATION_ARCHIVE] = g_signal_new ("conversation-archive", G_OBJECT_CLASS_TYPE (klass),
+                                                G_SIGNAL_RUN_FIRST | G_SIGNAL_RUN_LAST,
+                                                0, NULL, NULL, NULL,
+                                                G_TYPE_NONE,
+                                                1, STAMP_TYPE_CONVERSATION_ITEM);
 
   signals[REFRESH_STATE] = g_signal_new ("refresh-state", G_OBJECT_CLASS_TYPE (klass),
                                          G_SIGNAL_RUN_LAST,
