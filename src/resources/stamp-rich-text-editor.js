@@ -155,6 +155,160 @@ window.stampEditorExecute = (command, argument) => {
     window.webkit.messageHandlers.stampEditorChanged.postMessage('');
 };
 
+/* Automatic links: a URL, domain or e-mail address becomes a link once a
+ * space or line break is typed after it. Bare domains need a known top
+ * level domain, so that file names such as report.pdf stay plain text. */
+const autoLinkTlds = new Set(['com', 'org', 'net', 'edu', 'gov', 'int', 'io', 'dev', 'app', 'info',
+                              'eu', 'fr', 'de', 'uk', 'be', 'ch', 'nl', 'it', 'es', 'us', 'ca']);
+
+function autoLinkHref(word) {
+  if (/^(https?|ftp):\/\/[^\s/$.?#]\S*$/i.test(word))
+    return word;
+  if (/^[^\s@<>()]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/i.test(word))
+    return 'mailto:' + word;
+  if (/^www\.[a-z0-9-]+(\.[a-z0-9-]+)+(\/\S*)?$/i.test(word))
+    return 'https://' + word;
+
+  const domain = /^[a-z0-9-]+(\.[a-z0-9-]+)*\.([a-z]{2,})(\/\S*)?$/i.exec(word);
+  if (domain && autoLinkTlds.has(domain[2].toLowerCase()))
+    return 'https://' + word;
+
+  return null;
+}
+
+function autoLinkBeforeCaret() {
+  const sel = window.getSelection();
+  if (!sel || !sel.rangeCount || !sel.isCollapsed)
+    return;
+
+  /* Step back over the space or line break that was just typed */
+  sel.modify('move', 'backward', 'character');
+
+  let node = sel.focusNode;
+  let end = sel.focusOffset;
+  if (node && node.nodeType === Node.ELEMENT_NODE && end > 0 && node.childNodes[end - 1].nodeType === Node.TEXT_NODE) {
+    node = node.childNodes[end - 1];
+    end = node.length;
+  }
+
+  if (!node || node.nodeType !== Node.TEXT_NODE || !editor.contains(node) || node.parentElement.closest('a')) {
+    sel.modify('move', 'forward', 'character');
+    return;
+  }
+
+  const text = node.data;
+  let start = end;
+  while (start > 0 && !/\s/.test(text[start - 1]))
+    start--;
+
+  /* Keep surrounding punctuation out of the link: "(see gnome.org)." */
+  let trailing = 0;
+  while (start < end && /[(\[{<"'«]/.test(text[start]))
+    start++;
+  while (end > start && /[.,;:!?)\]}>"'»]/.test(text[end - 1])) {
+    end--;
+    trailing++;
+  }
+
+  const href = start < end ? autoLinkHref(text.slice(start, end)) : null;
+  if (!href) {
+    sel.modify('move', 'forward', 'character');
+    return;
+  }
+
+  const range = document.createRange();
+  range.setStart(node, start);
+  range.setEnd(node, end);
+  sel.removeAllRanges();
+  sel.addRange(range);
+  document.execCommand('createLink', false, href);
+
+  /* Back to where the caret was: past the punctuation and the typed character */
+  sel.collapseToEnd();
+  for (let i = 0; i <= trailing; i++)
+    sel.modify('move', 'forward', 'character');
+
+  const link = linkBeforeCaret(sel, href);
+  if (link)
+    autoLinkLast = { link, trailing, caret: caretOffset(sel) };
+}
+
+/* The selection does not reliably stay inside the new link, so look for
+ * the last link with that address before the caret */
+function linkBeforeCaret(sel, href) {
+  const caret = sel.getRangeAt(0);
+  let found = null;
+
+  for (const link of editor.querySelectorAll('a')) {
+    if (link.getAttribute('href') === href && caret.comparePoint(link, 0) < 0)
+      found = link;
+  }
+
+  return found;
+}
+
+/* Number of characters before the caret, stable as long as the text does not change */
+function caretOffset(sel) {
+  const range = document.createRange();
+
+  range.setStart(editor, 0);
+  range.setEnd(sel.focusNode, sel.focusOffset);
+  return range.toString().length;
+}
+
+/* Backspace right after a link was created removes the link again, keeping
+ * the text. Moving the caret away and back in between is fine, any other
+ * key, click or edit drops that possibility. */
+let autoLinkLast = null;
+const autoLinkNavigationKeys = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End',
+                                        'PageUp', 'PageDown', 'Shift', 'Control', 'Alt', 'Meta']);
+
+function undoAutoLink() {
+  const last = autoLinkLast;
+  const sel = window.getSelection();
+
+  autoLinkLast = null;
+  if (!last || !last.link.isConnected || !sel || !sel.rangeCount || !sel.isCollapsed ||
+      caretOffset(sel) !== last.caret)
+    return false;
+
+  const range = document.createRange();
+  range.selectNodeContents(last.link);
+  sel.removeAllRanges();
+  sel.addRange(range);
+  document.execCommand('unlink', false, null);
+
+  sel.collapseToEnd();
+  for (let i = 0; i <= last.trailing; i++)
+    sel.modify('move', 'forward', 'character');
+
+  return true;
+}
+
+/* Line breaks are also inserted by the paste handler, only react to typed ones */
+let autoLinkEnter = false;
+document.addEventListener('keydown', (e) => {
+  autoLinkEnter = e.key === 'Enter';
+
+  if (e.key === 'Backspace' && !e.ctrlKey && !e.altKey && !e.shiftKey && undoAutoLink())
+    e.preventDefault();
+  else if (!autoLinkNavigationKeys.has(e.key))
+    autoLinkLast = null;
+}, true);
+for (const type of ['mousedown', 'paste', 'cut', 'drop']) {
+  document.addEventListener(type, () => {
+    autoLinkLast = null;
+  }, true);
+}
+
+document.addEventListener('input', (e) => {
+  const typedBreak = autoLinkEnter && (e.inputType === 'insertLineBreak' || e.inputType === 'insertParagraph');
+
+  autoLinkEnter = false;
+  if (typedBreak || (e.inputType === 'insertText' && e.data && /^\s$/.test(e.data)))
+    autoLinkBeforeCaret();
+});
+
 document.addEventListener('input', () => {
   window.webkit.messageHandlers.stampEditorChanged.postMessage('');
   updateFormatState();
