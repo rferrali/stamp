@@ -527,7 +527,7 @@ stamp_attachment_button_dispose (GObject *object)
   g_clear_object (&self->file);
   g_clear_pointer (&self->filename, g_free);
   g_clear_pointer (&self->content_type, g_free);
-  g_bytes_unref (self->data);
+  g_clear_pointer (&self->data, g_bytes_unref);
   g_clear_object (&self->cancellable);
 
   G_OBJECT_CLASS (stamp_attachment_button_parent_class)->dispose (object);
@@ -684,6 +684,7 @@ stamp_attachment_button_get_mime_part (StampAttachmentButton *self)
   g_autofree char *mime_type = NULL;
   const gchar *filename = self->filename;
   CamelMimePart *part = NULL;
+  gboolean is_message;
 
   if (self->data) {
     input_stream = g_memory_input_stream_new_from_bytes (self->data);
@@ -703,19 +704,24 @@ stamp_attachment_button_get_mime_part (StampAttachmentButton *self)
     return NULL;
   }
 
-  wrapper = camel_data_wrapper_new ();
+  is_message = mime_type && g_ascii_strcasecmp (mime_type, "message/rfc822") == 0;
+  wrapper = is_message ? CAMEL_DATA_WRAPPER (camel_mime_message_new ()) : camel_data_wrapper_new ();
   if (!input_stream ||
       !camel_data_wrapper_construct_from_input_stream_sync (wrapper, input_stream, self->cancellable, NULL))
     return NULL;
 
-  camel_data_wrapper_set_mime_type (wrapper, mime_type ? mime_type : "application/octet-stream");
+  if (!is_message)
+    camel_data_wrapper_set_mime_type (wrapper, mime_type ? mime_type : "application/octet-stream");
 
   part = camel_mime_part_new ();
   camel_mime_part_set_disposition (part, "attachment");
   camel_mime_part_set_filename (part, filename);
   camel_medium_set_content (CAMEL_MEDIUM (part), wrapper);
 
-  camel_mime_part_set_encoding (part, CAMEL_TRANSFER_ENCODING_BASE64);
+  if (is_message)
+    camel_mime_part_set_content_type (part, "message/rfc822");
+  else
+    camel_mime_part_set_encoding (part, CAMEL_TRANSFER_ENCODING_BASE64);
 
   return part;
 }

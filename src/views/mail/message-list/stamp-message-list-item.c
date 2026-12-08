@@ -1322,6 +1322,7 @@ on_message_body (GObject      *source,
   StampMessageListItem *self = data->self;
   GtkWidget *composer;
   g_autoptr (GError) error = NULL;
+  g_autoptr (GList) attachments = NULL;
   gchar *body;
 
   body = stamp_message_list_item_get_message_body_html_finish (self, res, &error);
@@ -1338,6 +1339,7 @@ on_message_body (GObject      *source,
     return;
   }
 
+  attachments = stamp_message_list_item_get_attachments (self);
   composer = stamp_composer_new_with_quote (stamp_session_from_account (self->account),
                                             data->type,
                                             stamp_message_list_item_get_uid (self),
@@ -1346,7 +1348,8 @@ on_message_body (GObject      *source,
                                             stamp_message_list_item_get_message_info (self),
                                             stamp_message_list_item_get_message (self),
                                             body,
-                                            data->template_message);
+                                            data->template_message,
+                                            attachments);
   gtk_window_present (GTK_WINDOW (composer));
 
   composer_data_free (data);
@@ -1703,6 +1706,12 @@ CamelMimeMessage *
 stamp_message_list_item_get_message (StampMessageListItem *self)
 {
   return self->message;
+}
+
+GList *
+stamp_message_list_item_get_attachments (StampMessageListItem *self)
+{
+  return self->parser ? stamp_mime_parser_get_attachments (self->parser) : NULL;
 }
 
 guint64

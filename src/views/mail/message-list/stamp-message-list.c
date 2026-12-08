@@ -875,6 +875,7 @@ on_message_body (GObject      *source,
   GtkWidget *composer;
   ComposerData *data = user_data;
   g_autoptr (GError) error = NULL;
+  g_autoptr (GList) attachments = NULL;
   gchar *body;
 
   body = stamp_message_list_item_get_message_body_html_finish (data->item, res, &error);
@@ -895,6 +896,7 @@ on_message_body (GObject      *source,
     return;
   }
 
+  attachments = stamp_message_list_item_get_attachments (data->item);
   composer = stamp_composer_new_with_quote (stamp_session_from_account (data->self->account),
                                             data->type,
                                             stamp_message_list_item_get_uid (data->item),
@@ -903,7 +905,8 @@ on_message_body (GObject      *source,
                                             stamp_message_list_item_get_message_info (data->item),
                                             stamp_message_list_item_get_message (data->item),
                                             body,
-                                            NULL);
+                                            NULL,
+                                            attachments);
   gtk_window_present (GTK_WINDOW (composer));
 
   g_clear_object (&data->self);

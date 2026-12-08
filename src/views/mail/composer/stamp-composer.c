@@ -1574,13 +1574,20 @@ on_attachment_destroy (GtkWidget *widget,
 }
 
 static void
-add_attachment (StampComposer *self,
-                GtkWidget     *button)
+append_attachment (StampComposer *self,
+                   GtkWidget     *button)
 {
   g_signal_connect_object (button, "destroy", G_CALLBACK (on_attachment_destroy), self, G_CONNECT_DEFAULT);
   g_signal_connect_object (button, "notify::filename", G_CALLBACK (on_composer_field_changed), self, G_CONNECT_DEFAULT);
   self->attachments = g_list_append (self->attachments, button);
   adw_wrap_box_append (ADW_WRAP_BOX (self->attachment_box), button);
+}
+
+static void
+add_attachment (StampComposer *self,
+                GtkWidget     *button)
+{
+  append_attachment (self, button);
   mark_dirty (self);
 }
 
@@ -2718,6 +2725,27 @@ remove_own_address (StampComposer        *self,
 }
 
 static void
+add_original_attachments (StampComposer *self,
+                          GList         *attachments)
+{
+  if (!attachments)
+    return;
+
+  for (GList *iter = attachments; iter; iter = g_list_next (iter)) {
+    StampMimeAttachment *att = iter->data;
+    const gchar *filename = att->filename;
+
+    if (!filename)
+      filename = att->kind == STAMP_MIME_ATTACHMENT_MESSAGE ? "message.eml" : "attachment";
+
+    append_attachment (self, stamp_attachment_button_new_from_data (filename, att->mime_type, att->size, att->data, TRUE));
+  }
+
+  attach_box_update_max_height (GTK_SCROLLED_WINDOW (self->scrolled_window), ADW_WRAP_BOX (self->attachment_box));
+  gtk_revealer_set_reveal_child (GTK_REVEALER (self->attachment_revealer), TRUE);
+}
+
+static void
 stamp_composer_set_quote_content (StampComposer          *self,
                                   StampComposerType       type,
                                   const gchar            *uid,
@@ -2725,7 +2753,8 @@ stamp_composer_set_quote_content (StampComposer          *self,
                                   const CamelMessageInfo *info,
                                   CamelMimeMessage       *message,
                                   gchar                  *content_to_quote,
-                                  CamelMimeMessage       *template_message)
+                                  CamelMimeMessage       *template_message,
+                                  GList                  *attachments)
 {
   const gchar *subject = camel_message_info_get_subject (info);
 
@@ -2749,6 +2778,9 @@ stamp_composer_set_quote_content (StampComposer          *self,
 
     gtk_editable_set_text (GTK_EDITABLE (self->subject), new_subject);
   }
+
+  if (type == STAMP_COMPOSER_FORWARD || type == STAMP_COMPOSER_DRAFT || type == STAMP_COMPOSER_TEMPLATE)
+    add_original_attachments (self, attachments);
 
   if (content_to_quote) {
     g_autoptr (GString) message_content = g_string_new ("");
@@ -2866,7 +2898,8 @@ stamp_composer_new_with_quote (StampSession           *session,
                                const CamelMessageInfo *info,
                                CamelMimeMessage       *mime_message,
                                gchar                  *content_to_quote,
-                               CamelMimeMessage       *template_message)
+                               CamelMimeMessage       *template_message,
+                               GList                  *attachments)
 {
   GtkWidget *composer = g_object_new (STAMP_TYPE_COMPOSER, "session", session, "account", account, "application", GTK_APPLICATION (g_application_get_default ()), NULL);
 
@@ -2877,7 +2910,8 @@ stamp_composer_new_with_quote (StampSession           *session,
                                     info,
                                     mime_message,
                                     content_to_quote,
-                                    template_message);
+                                    template_message,
+                                    attachments);
 
   return composer;
 }

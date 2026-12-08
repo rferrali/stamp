@@ -51,7 +51,8 @@ GtkWidget *stamp_composer_new_with_quote (StampSession           *session,
                                           const CamelMessageInfo *info,
                                           CamelMimeMessage       *mime_message,
                                           gchar                   *content_to_quote,
-                                          CamelMimeMessage       *template_message);
+                                          CamelMimeMessage       *template_message,
+                                          GList                  *attachments);
 
 void stamp_composer_set_to (StampComposer *self,
                             gchar          *to);

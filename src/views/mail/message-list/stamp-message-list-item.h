@@ -55,6 +55,9 @@ gchar *stamp_message_list_item_get_message_body_html_finish (StampMessageListIte
 CamelMimeMessage *
 stamp_message_list_item_get_message (StampMessageListItem *self);
 
+GList *
+stamp_message_list_item_get_attachments (StampMessageListItem *self);
+
 guint64
 stamp_message_list_item_get_timestamp (StampMessageListItem *self);
 
