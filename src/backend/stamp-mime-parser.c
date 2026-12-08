@@ -691,12 +691,61 @@ handle_text_part (StampMimeParser *self,
   if (is_html) {
     g_clear_pointer (&self->html_body, stamp_mime_body_free);
     self->html_body = bp;
-  } else if (!self->plain_body) {
+  } else {
     g_clear_pointer (&self->plain_body, stamp_mime_body_free);
     self->plain_body = bp;
 
     convert_links (self);
   }
+}
+
+typedef struct {
+  StampMimeBody *html;
+  StampMimeBody *plain;
+} StampSavedBodies;
+
+static void
+bodies_save (StampMimeParser  *self,
+             StampSavedBodies *saved)
+{
+  saved->html = g_steal_pointer (&self->html_body);
+  saved->plain = g_steal_pointer (&self->plain_body);
+}
+
+static StampMimeBody *
+body_combine (StampMimeBody *saved,
+              StampMimeBody *added,
+              gboolean       replace)
+{
+  gchar *joined;
+
+  if (!added)
+    return saved;
+
+  if (!saved)
+    return added;
+
+  if (replace) {
+    stamp_mime_body_free (saved);
+    return added;
+  }
+
+  joined = g_strconcat (saved->text, "\n", added->text, NULL);
+
+  g_set_str (&saved->text, joined);
+  saved->length = strlen (joined);
+  stamp_mime_body_free (added);
+
+  return saved;
+}
+
+static void
+bodies_merge (StampMimeParser  *self,
+              StampSavedBodies *saved,
+              gboolean          replace)
+{
+  self->html_body = body_combine (saved->html, self->html_body, replace);
+  self->plain_body = body_combine (saved->plain, self->plain_body, replace);
 }
 
 static gchar *
@@ -916,6 +965,7 @@ handle_multipart_alternative (StampMimeParser  *self,
   for (guint idx = 0; idx < num; idx++) {
     CamelMimePart *child = camel_multipart_get_part (mp, idx);
     g_autoptr (GError) child_err = NULL;
+    StampSavedBodies saved;
 
     if (!child)
       continue;
@@ -923,8 +973,12 @@ handle_multipart_alternative (StampMimeParser  *self,
     if (g_cancellable_set_error_if_cancelled (cancellable, error))
       return FALSE;
 
+    bodies_save (self, &saved);
+
     if (!dispatch_part (self, child, cancellable, &child_err) && !g_error_matches (child_err, G_IO_ERROR, G_IO_ERROR_CANCELLED))
       g_warning ("%s: Error in multipart/alternative part %u: %s", G_STRFUNC, idx, child_err ? child_err->message : "(unknown)");
+
+    bodies_merge (self, &saved, TRUE);
   }
 
   return TRUE;
@@ -941,6 +995,7 @@ handle_multipart_generic (StampMimeParser  *self,
   for (guint idx = 0; idx < num; idx++) {
     CamelMimePart *child = camel_multipart_get_part (mp, idx);
     g_autoptr (GError) child_err = NULL;
+    StampSavedBodies saved;
 
     if (!child)
       continue;
@@ -948,8 +1003,12 @@ handle_multipart_generic (StampMimeParser  *self,
     if (g_cancellable_set_error_if_cancelled (cancellable, error))
       return FALSE;
 
+    bodies_save (self, &saved);
+
     if (!dispatch_part (self, child, cancellable, &child_err) && !g_error_matches (child_err, G_IO_ERROR, G_IO_ERROR_CANCELLED))
       g_warning ("%s: Error in multipart part %u: %s", G_STRFUNC, idx, child_err ? child_err->message : "(unknown)");
+
+    bodies_merge (self, &saved, FALSE);
   }
 
   return TRUE;
