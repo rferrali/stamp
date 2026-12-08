@@ -1753,71 +1753,99 @@ stamp_message_list_item_get_uid (StampMessageListItem *self)
   return camel_message_info_get_uid (self->message_info);
 }
 
-#define VIEW_SOURCE_TMP_DIR "/tmp/stamp-view-source"
+static gchar *view_source_dir = NULL;
 
 static void
 cleanup_view_source_dir (void)
 {
-  GDir *dir = g_dir_open (VIEW_SOURCE_TMP_DIR, 0, NULL);
+  g_autoptr (GDir) dir = NULL;
   const gchar *name;
 
-  if (!dir)
+  if (!view_source_dir)
     return;
 
-  while ((name = g_dir_read_name (dir)) != NULL) {
-    g_autofree char *child = g_build_filename (VIEW_SOURCE_TMP_DIR, name, NULL);
-    g_remove (child);
+  dir = g_dir_open (view_source_dir, 0, NULL);
+  if (dir) {
+    while ((name = g_dir_read_name (dir)) != NULL) {
+      g_autofree char *child = g_build_filename (view_source_dir, name, NULL);
+      g_remove (child);
+    }
   }
 
-  g_dir_close (dir);
-  g_remove (VIEW_SOURCE_TMP_DIR);
+  g_remove (view_source_dir);
+  g_clear_pointer (&view_source_dir, g_free);
+}
+
+static void
+on_view_source_launched (GObject      *source,
+                         GAsyncResult *res,
+                         gpointer      user_data)
+{
+  g_autoptr (GError) error = NULL;
+
+  if (!gtk_file_launcher_launch_finish (GTK_FILE_LAUNCHER (source), res, &error))
+    g_warning ("%s: Launch failed: %s", G_STRFUNC, error->message);
 }
 
 void
 stamp_message_list_item_view_source (StampMessageListItem *self)
 {
-  static gboolean initialized = FALSE;
   g_autoptr (GError) error = NULL;
-  g_autofree char *path = NULL;
-  g_autoptr (GFile) file = NULL;
-  g_autoptr (CamelStream) stream = NULL;
   g_autofree char *tmpl = NULL;
+  g_autoptr (GFile) file = NULL;
+  g_autoptr (GtkFileLauncher) launcher = NULL;
+  g_autoptr (CamelStream) stream = NULL;
+  GtkRoot *root = gtk_widget_get_root (GTK_WIDGET (self));
   GByteArray *array = NULL;
+  gssize written;
   gint fd;
 
-  if (!initialized) {
-    initialized = TRUE;
+  if (!view_source_dir) {
+    g_autofree char *dir_tmpl = g_build_filename (g_get_user_cache_dir (), "stamp-view-source-XXXXXX", NULL);
 
-    cleanup_view_source_dir ();
-
-    if (g_mkdir (VIEW_SOURCE_TMP_DIR, 0700) != 0) {
-      g_warning ("%s: Could not create temp directory %s", G_STRFUNC, VIEW_SOURCE_TMP_DIR);
+    g_mkdir_with_parents (g_get_user_cache_dir (), 0700);
+    view_source_dir = g_strdup (g_mkdtemp_full (dir_tmpl, 0700));
+    if (!view_source_dir) {
+      g_warning ("%s: Could not create temp directory: %s", G_STRFUNC, g_strerror (errno));
       return;
     }
 
     atexit (cleanup_view_source_dir);
   }
 
-  tmpl = g_build_filename (VIEW_SOURCE_TMP_DIR, "stamp-XXXXXX", NULL);
-  fd = g_mkstemp (tmpl);
+  tmpl = g_build_filename (view_source_dir, "stamp-XXXXXX.txt", NULL);
+  fd = g_mkstemp_full (tmpl, O_WRONLY | O_CLOEXEC, 0600);
   if (fd == -1) {
     g_warning ("%s: Temp file failed: %s", G_STRFUNC, g_strerror (errno));
     return;
   }
 
-  path = g_strdup_printf ("%s.txt", tmpl);
-  g_rename (tmpl, path);
-
   array = g_byte_array_new ();
   stream = camel_stream_mem_new_with_byte_array (array);
-  camel_data_wrapper_write_to_stream_sync (CAMEL_DATA_WRAPPER (self->message), stream, self->cancellable, &error);
+  if (!camel_data_wrapper_write_to_stream_sync (CAMEL_DATA_WRAPPER (self->message), stream, self->cancellable, &error)) {
+    g_warning ("%s: Could not serialize message: %s", G_STRFUNC, error ? error->message : "unknown error");
+    close (fd);
+    return;
+  }
 
-  write (fd, (char *)array->data, array->len);
+  written = 0;
+  while ((gsize)written < array->len) {
+    gssize n = write (fd, array->data + written, array->len - written);
+
+    if (n < 0) {
+      if (errno == EINTR)
+        continue;
+      g_warning ("%s: Write failed: %s", G_STRFUNC, g_strerror (errno));
+      close (fd);
+      return;
+    }
+    written += n;
+  }
   close (fd);
 
-  file = g_file_new_for_path (path);
-  if (!g_app_info_launch_default_for_uri (g_file_get_uri (file), NULL, &error))
-    g_warning ("%s: Launch failed: %s", G_STRFUNC, error->message);
+  file = g_file_new_for_path (tmpl);
+  launcher = gtk_file_launcher_new (file);
+  gtk_file_launcher_launch (launcher, GTK_WINDOW (root), NULL, on_view_source_launched, NULL);
 }
 
 static void

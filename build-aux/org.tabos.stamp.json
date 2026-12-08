@@ -20,7 +20,6 @@
     "--talk-name=org.gnome.evolution.dataserver.Sources5",
     "--talk-name=org.gnome.evolution.dataserver.Subprocess.Backend",
     "--talk-name=org.freedesktop.Flatpak",
-    "--filesystem=/tmp",
     "--filesystem=~/.pki/nssdb:rw",
     "--filesystem=~/.cache/evolution:rw",
     "--filesystem=~/.config/evolution:rw",
@@ -368,7 +367,8 @@
       "sources": [
         {
           "type": "git",
-          "url": "file:///home/vw70lbu/Projekte/"
+          "url" : "https://gitlab.gnome.org/jbrummer/stamp.git",
+          "branch" : "main"
         }
       ]
     }
