@@ -945,7 +945,7 @@ handle_attachment (StampMimeParser *self,
     att->is_inline = FALSE;
   } else if (g_strcmp0 (type_lc, "message") == 0 && g_strcmp0 (sub_lc, "rfc822") == 0) {
     att->kind = STAMP_MIME_ATTACHMENT_MESSAGE;
-    att->mime_type = g_strdup ("message/rfc822");
+    att->is_inline = FALSE;
   } else {
     att->kind = STAMP_MIME_ATTACHMENT_GENERIC;
   }
@@ -1356,13 +1356,7 @@ dispatch_rfc822 (StampMimeParser  *self,
                  GCancellable     *cancellable,
                  GError          **error)
 {
-  CamelDataWrapper *data_wrapper = camel_medium_get_content (CAMEL_MEDIUM (part));
-
-  if (CAMEL_IS_MIME_MESSAGE (data_wrapper)) {
-    handle_attachment (self, part, cancellable);
-
-    return dispatch_part (self, CAMEL_MIME_PART (data_wrapper), cancellable, error);
-  }
+  handle_attachment (self, part, cancellable);
 
   return TRUE;
 }
@@ -1575,9 +1569,23 @@ stamp_mime_parser_filter_by_kind (StampMimeParser         *self,
 GList *
 stamp_mime_parser_get_attachments (StampMimeParser *self)
 {
+  GList *result = NULL;
+
   g_return_val_if_fail (self != NULL, NULL);
 
-  return stamp_mime_parser_filter_by_kind (self, STAMP_MIME_ATTACHMENT_GENERIC | STAMP_MIME_ATTACHMENT_IMAGE | STAMP_MIME_ATTACHMENT_CALENDAR | STAMP_MIME_ATTACHMENT_MESSAGE, FALSE);
+  for (GList *l = self->attachments; l; l = l->next) {
+    StampMimeAttachment *att = l->data;
+
+    if (!(att->kind & (STAMP_MIME_ATTACHMENT_GENERIC | STAMP_MIME_ATTACHMENT_IMAGE | STAMP_MIME_ATTACHMENT_CALENDAR | STAMP_MIME_ATTACHMENT_MESSAGE)))
+      continue;
+
+    if (att->kind == STAMP_MIME_ATTACHMENT_IMAGE && att->is_inline)
+      continue;
+
+    result = g_list_append (result, att);
+  }
+
+  return result;
 }
 
 const GList *
