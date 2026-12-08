@@ -367,7 +367,6 @@ on_get_folder (GObject      *source,
 {
   StampFolderItem *self = STAMP_FOLDER_ITEM (user_data);
   CamelStore *store = CAMEL_STORE (source);
-  CamelFolderSummary *summary;
   g_autoptr (GError) error = NULL;
 
   stamp_item_set_loading (STAMP_ITEM (self), FALSE);

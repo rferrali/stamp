@@ -579,22 +579,6 @@ on_contact_search_cancelled (GCancellable *parent,
   g_cancellable_cancel (G_CANCELLABLE (user_data));
 }
 
-static gboolean
-on_contact_search_timeout (gpointer user_data)
-{
-  GTask *task = G_TASK (user_data);
-  ContactSearch *search = g_task_get_task_data (task);
-  ESource *source = e_client_get_source (E_CLIENT (g_task_get_source_object (task)));
-
-  search->timeout_id = 0;
-  search->completed = TRUE;
-  g_cancellable_cancel (search->cancellable);
-  g_task_return_new_error (task, G_IO_ERROR, G_IO_ERROR_TIMED_OUT,
-                           "Searching address book '%s' timed out after 10 seconds",
-                           e_source_get_display_name (source));
-  return G_SOURCE_REMOVE;
-}
-
 static void
 on_contact_search_ready (GObject      *source,
                          GAsyncResult *res,
