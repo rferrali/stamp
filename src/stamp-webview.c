@@ -294,6 +294,7 @@ stamp_prefs_init (gpointer user_data)
                                                 NULL);
 
   web_context = webkit_web_context_get_default ();
+  webkit_web_context_set_cache_model (web_context, WEBKIT_CACHE_MODEL_DOCUMENT_VIEWER);
   webkit_web_context_set_spell_checking_enabled (web_context, TRUE);
 
   builder = g_strv_builder_new ();
