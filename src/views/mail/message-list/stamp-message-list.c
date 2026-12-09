@@ -29,6 +29,7 @@
 #include "stamp-message-list-item.h"
 #include "stamp-mime-parser.h"
 #include "stamp-session.h"
+#include "stamp-settings.h"
 #include "stamp-window.h"
 
 struct _StampMessageList {
@@ -65,6 +66,7 @@ struct _StampMessageList {
   GtkWidget *message_stack;
   gboolean rebuilding;
   guint scroll_to_bottom_handler;
+  guint mark_read_handler;
   guint adjacent_pages_handler;
   guint navigate_back_handler;
 
@@ -143,6 +145,7 @@ stamp_message_list_dispose (GObject *object)
 
   g_clear_pointer (&self->messages, g_hash_table_unref);
   g_clear_handle_id (&self->scroll_to_bottom_handler, g_source_remove);
+  g_clear_handle_id (&self->mark_read_handler, g_source_remove);
   g_clear_handle_id (&self->adjacent_pages_handler, g_source_remove);
   g_clear_handle_id (&self->navigate_back_handler, g_source_remove);
   g_clear_object (&self->prev_page);
@@ -421,7 +424,7 @@ update_header (GtkListBoxRow *row,
 }
 
 static void
-mark_visible_messages_as_read (StampMessageList *self)
+mark_visible_messages_as_read_now (StampMessageList *self)
 {
   GtkAdjustment *adj = gtk_scrolled_window_get_vadjustment (GTK_SCROLLED_WINDOW (self->scrolled_window));
   GtkWidget *row;
@@ -456,6 +459,32 @@ mark_visible_messages_as_read (StampMessageList *self)
       camel_message_info_set_flags (info, CAMEL_MESSAGE_SEEN, ~0);
     }
   }
+}
+
+static void
+on_mark_read_timeout (gpointer user_data)
+{
+  StampMessageList *self = STAMP_MESSAGE_LIST (user_data);
+
+  self->mark_read_handler = 0;
+
+  if (gtk_widget_get_mapped (GTK_WIDGET (self)))
+    mark_visible_messages_as_read_now (self);
+}
+
+static void
+mark_visible_messages_as_read (StampMessageList *self)
+{
+  gdouble timeout = g_settings_get_double (STAMP_SETTINGS_MAIL, STAMP_PREFS_MAIL_MARK_READ_TIMEOUT);
+
+  g_clear_handle_id (&self->mark_read_handler, g_source_remove);
+
+  if (timeout <= 0) {
+    mark_visible_messages_as_read_now (self);
+    return;
+  }
+
+  self->mark_read_handler = g_timeout_add_once (timeout * 1000, on_mark_read_timeout, self);
 }
 
 static void
@@ -822,6 +851,7 @@ stamp_message_list_set_conversation (StampMessageList      *self,
   gtk_stack_set_visible_child_name (GTK_STACK (self->stack), "content");
 
   self->messages = g_hash_table_new_full (g_str_hash, g_str_equal, g_free, g_object_unref);
+  g_clear_handle_id (&self->mark_read_handler, g_source_remove);
 
   gtk_label_set_text (GTK_LABEL (self->message_title), camel_message_info_get_subject (camel_folder_thread_node_get_item (node)));
 
