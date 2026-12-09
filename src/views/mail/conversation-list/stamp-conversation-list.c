@@ -162,6 +162,7 @@ static gint signals[LAST_SIGNAL] = { 0 };
 
 static StampConversationItem *
 stamp_conversation_item_find_item (GListStore  *store,
+                                   CamelFolder *folder,
                                    const gchar *uid)
 {
   guint list_len = g_list_model_get_n_items (G_LIST_MODEL (store));
@@ -169,7 +170,7 @@ stamp_conversation_item_find_item (GListStore  *store,
   for (guint idx = 0; idx < list_len; idx++) {
     g_autoptr (StampConversationItem) item = g_list_model_get_item (G_LIST_MODEL (store), idx);
 
-    if (item && stamp_thread_tree_contains_uid (stamp_conversation_item_get_node (item), uid))
+    if (item && stamp_thread_tree_contains_folder_uid (stamp_conversation_item_get_node (item), folder, uid))
       return g_steal_pointer (&item);
   }
   return NULL;
@@ -303,7 +304,7 @@ on_conversation_list_folder_changed (StampFolderWatcher *watcher,
 
   if (changed) {
     for (guint idx = 0; idx < changed->len; idx++) {
-      g_autoptr (StampConversationItem) item = stamp_conversation_item_find_item (self->list_store, changed->pdata[idx]);
+      g_autoptr (StampConversationItem) item = stamp_conversation_item_find_item (self->list_store, folder, changed->pdata[idx]);
       CamelMessageInfo *message_info;
       gchar *uid = (char *)changed->pdata[idx];
 
@@ -1317,7 +1318,7 @@ on_collection_folder_changed (StampFolderWatcher *watcher,
 
   if (changed) {
     for (guint idx = 0; idx < changed->len; idx++) {
-      g_autoptr (StampConversationItem) item = stamp_conversation_item_find_item (self->list_store, changed->pdata[idx]);
+      g_autoptr (StampConversationItem) item = stamp_conversation_item_find_item (self->list_store, folder, changed->pdata[idx]);
       CamelMessageInfo *message_info;
       gchar *uid = (char *)changed->pdata[idx];
 

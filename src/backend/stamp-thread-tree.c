@@ -40,6 +40,32 @@ stamp_thread_tree_contains_uid (CamelFolderThreadNode *node,
   return FALSE;
 }
 
+gboolean
+stamp_thread_tree_contains_folder_uid (CamelFolderThreadNode *node,
+                                       CamelFolder           *folder,
+                                       const gchar           *uid)
+{
+  CamelMessageInfo *info;
+
+  if (!node || !uid)
+    return FALSE;
+
+  info = camel_folder_thread_node_get_item (node);
+  if (info && g_strcmp0 (camel_message_info_get_uid (info), uid) == 0) {
+    g_autoptr (CamelFolderSummary) summary = camel_message_info_ref_summary (info);
+
+    if (summary && camel_folder_summary_get_folder (summary) == folder)
+      return TRUE;
+  }
+
+  for (CamelFolderThreadNode *child = camel_folder_thread_node_get_child (node); child; child = camel_folder_thread_node_get_next (child)) {
+    if (stamp_thread_tree_contains_folder_uid (child, folder, uid))
+      return TRUE;
+  }
+
+  return FALSE;
+}
+
 const gchar *
 stamp_thread_tree_first_uid (CamelFolderThreadNode *node)
 {

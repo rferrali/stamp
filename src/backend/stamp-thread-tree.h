@@ -27,6 +27,11 @@ gboolean
 stamp_thread_tree_contains_uid (CamelFolderThreadNode *node,
                                 const gchar           *uid);
 
+gboolean
+stamp_thread_tree_contains_folder_uid (CamelFolderThreadNode *node,
+                                       CamelFolder           *folder,
+                                       const gchar           *uid);
+
 const gchar *
 stamp_thread_tree_first_uid (CamelFolderThreadNode *node);
 
