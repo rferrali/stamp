@@ -28,13 +28,17 @@
 #include "stamp-session.h"
 #include "stamp-settings.h"
 
+#define REFRESH_INTERVAL_SECONDS 60
+#define REFRESH_METERED_FACTOR 5
+
 struct _StampAccountItem {
   StampItem parent_instance;
 
   GCancellable *cancellable;
   CamelOfflineStore *offline_store;
-  GSettings *refresh_settings;
   guint refresh_timer_id;
+  gboolean network_available;
+  gboolean network_metered;
 
   GQueue *refresh_queue;
   gboolean refresh_queue_running;
@@ -296,6 +300,8 @@ stamp_account_item_connect_to_account (StampAccountItem *self)
                                   g_object_ref (self));
 }
 
+static void update_refresh_timer (StampAccountItem *self);
+
 static void
 on_network_changed (GNetworkMonitor *monitor,
                     gboolean         network_available,
@@ -303,6 +309,7 @@ on_network_changed (GNetworkMonitor *monitor,
 {
   StampAccountItem *self = STAMP_ACCOUNT_ITEM (user_data);
 
+  update_refresh_timer (self);
   stamp_account_item_connect_to_account (self);
 }
 
@@ -678,15 +685,41 @@ refresh_timeout (gpointer user_data)
 }
 
 static void
-on_refresh_interval_changed (GSettings *settings,
-                             gchar     *key,
-                             gpointer   user_data)
+update_refresh_timer (StampAccountItem *self)
 {
-  StampAccountItem *self = STAMP_ACCOUNT_ITEM (user_data);
-  guint interval = MAX (1u, g_settings_get_uint (settings, STAMP_PREFS_MAIL_REFRESH_INTERVAL));
+  GNetworkMonitor *monitor = g_network_monitor_get_default ();
+  gboolean available = g_network_monitor_get_network_available (monitor);
+  gboolean metered = g_network_monitor_get_network_metered (monitor);
+  gboolean was_available = self->network_available;
+  guint interval = REFRESH_INTERVAL_SECONDS;
+
+  if (self->refresh_timer_id && available == self->network_available && metered == self->network_metered)
+    return;
+
+  self->network_available = available;
+  self->network_metered = metered;
 
   g_clear_handle_id (&self->refresh_timer_id, g_source_remove);
+
+  if (!available)
+    return;
+
+  if (metered)
+    interval *= REFRESH_METERED_FACTOR;
+
+  g_debug ("%s: Refreshing folders every %u seconds%s", G_STRFUNC, interval, metered ? " (metered)" : "");
   self->refresh_timer_id = g_timeout_add_seconds (interval, refresh_timeout, self);
+
+  if (!was_available && !self->refresh_folder_handler)
+    self->refresh_folder_handler = g_idle_add (refresh_folder_main, self);
+}
+
+static void
+on_network_metered_changed (GNetworkMonitor *monitor,
+                            GParamSpec      *pspec,
+                            gpointer         user_data)
+{
+  update_refresh_timer (STAMP_ACCOUNT_ITEM (user_data));
 }
 
 static void
@@ -719,14 +752,13 @@ stamp_account_item_constructed (GObject *object)
 
   /* NetworkMonitor */
   g_signal_connect_object (network_monitor, "network-changed", G_CALLBACK (on_network_changed), self, G_CONNECT_DEFAULT);
+  g_signal_connect_object (network_monitor, "notify::network-metered", G_CALLBACK (on_network_metered_changed), self, G_CONNECT_DEFAULT);
 
   self->refresh_queue = g_queue_new ();
 
-  self->refresh_settings = g_object_ref (STAMP_SETTINGS_MAIL);
-  g_signal_connect_object (self->refresh_settings, "changed::" STAMP_PREFS_MAIL_REFRESH_INTERVAL,
-                           G_CALLBACK (on_refresh_interval_changed), self, G_CONNECT_DEFAULT);
-  on_refresh_interval_changed (self->refresh_settings, NULL, self);
   self->refresh_folder_handler = g_idle_add (refresh_folder_main, self);
+  self->network_available = TRUE;
+  update_refresh_timer (self);
 }
 
 static void
@@ -735,9 +767,6 @@ stamp_account_item_dispose (GObject *object)
   StampAccountItem *self = STAMP_ACCOUNT_ITEM (object);
 
   g_clear_handle_id (&self->refresh_timer_id, g_source_remove);
-  if (self->refresh_settings)
-    g_signal_handlers_disconnect_by_data (self->refresh_settings, self);
-  g_clear_object (&self->refresh_settings);
 
   g_cancellable_cancel (self->cancellable);
   g_clear_object (&self->cancellable);

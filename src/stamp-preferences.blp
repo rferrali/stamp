@@ -52,24 +52,6 @@ template $StampPreferences: Adw.PreferencesDialog {
         climb-rate: 0.1;
       }
 
-      Adw.SpinRow refresh_interval {
-        title: _("Folder Refresh Interval");
-        subtitle: _("Interval after which folders should be checked for changes");
-
-        [suffix]
-        Label {
-          label: _("sec");
-        }
-
-        adjustment: Adjustment {
-          step-increment: 1.0;
-          page-increment: 5.0;
-          lower: 10.0;
-          upper: 360.0;
-          value: 60.0;
-        };
-      }
-
       Adw.SwitchRow play_incoming_sound {
         title: _("Play Incoming Sound");
         subtitle: _("Audio notification for new incoming mails");

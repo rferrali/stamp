@@ -136,11 +136,6 @@
         <summary>Vertical mail view</summary>
         <description>Whether to arrange the mail list above the message in desktop mode.</description>
     </key>
-    <key type="u" name="refresh-interval">
-        <default>60</default>
-        <summary>Refresh interval in seconds</summary>
-        <description>Defines in which refresh interval mail folders should be checked for changes.</description>
-    </key>
   </schema>
 
   <schema id="org.tabos.stamp.contacts" path="/org/tabos/stamp/contacts/">
