@@ -104,7 +104,7 @@ is_valid_email (const gchar *str)
 
   if (!regex)
     regex = g_regex_new (
-      "^[a-zA-Z0-9._%+\\-]+@[a-zA-Z0-9.\\-]+\\.[a-zA-Z]{2,}$",
+      "^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~\\-]+@[a-zA-Z0-9.\\-]+\\.[a-zA-Z]{2,}$",
       0, 0, NULL);
 
   ret = g_regex_match (regex, str, 0, NULL);
