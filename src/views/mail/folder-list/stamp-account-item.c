@@ -467,7 +467,8 @@ stamp_account_item_start_next_refresh (StampAccountItem *self)
       self->refresh_queue_running = TRUE;
 
       g_debug ("%s: Refreshing %s", G_STRFUNC, camel_folder_get_display_name (folder));
-      stamp_item_set_loading (STAMP_ITEM (folder_item), TRUE);
+      if (g_strcmp0 (stamp_folder_item_get_full_name (folder_item), self->selected_folder) == 0)
+        stamp_item_set_loading (STAMP_ITEM (folder_item), TRUE);
       g_clear_object (&self->queue_cancellable);
       self->queue_cancellable = g_cancellable_new ();
       camel_folder_refresh_info (folder, G_PRIORITY_DEFAULT, self->queue_cancellable, on_refresh, self);
