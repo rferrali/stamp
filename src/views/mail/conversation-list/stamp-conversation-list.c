@@ -1094,7 +1094,7 @@ on_folder_refreshed (GObject      *source,
   if (!ok)
     g_warning ("Could not refresh folder %s: %s", camel_folder_get_display_name (folder), error->message);
 
-  if (folder == self->folder && !self->is_collection)
+  if (folder == self->folder && !self->is_collection && !self->building)
     rebuild_list (self);
   else if (folder == self->folder)
     update_stack_page (self);
