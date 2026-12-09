@@ -305,7 +305,7 @@ on_conversation_list_folder_changed (StampFolderWatcher *watcher,
   if (changed) {
     for (guint idx = 0; idx < changed->len; idx++) {
       g_autoptr (StampConversationItem) item = stamp_conversation_item_find_item (self->list_store, folder, changed->pdata[idx]);
-      CamelMessageInfo *message_info;
+      g_autoptr (CamelMessageInfo) message_info = NULL;
       gchar *uid = (char *)changed->pdata[idx];
 
       message_info = camel_folder_summary_get (camel_folder_get_folder_summary (folder), uid);
@@ -1319,7 +1319,7 @@ on_collection_folder_changed (StampFolderWatcher *watcher,
   if (changed) {
     for (guint idx = 0; idx < changed->len; idx++) {
       g_autoptr (StampConversationItem) item = stamp_conversation_item_find_item (self->list_store, folder, changed->pdata[idx]);
-      CamelMessageInfo *message_info;
+      g_autoptr (CamelMessageInfo) message_info = NULL;
       gchar *uid = (char *)changed->pdata[idx];
 
       message_info = camel_folder_summary_get (camel_folder_get_folder_summary (folder), uid);
