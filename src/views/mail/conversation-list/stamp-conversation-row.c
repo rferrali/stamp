@@ -249,7 +249,7 @@ update_action_widget (StampConversationRow *self,
     case SWIPE_ACTION_ARCHIVE:
       gtk_widget_add_css_class (box, "success");
       set_action_label (label, _("Archive"));
-      gtk_image_set_from_icon_name (image, "mail-archive-symbolic");
+      gtk_image_set_from_icon_name (image, "archive-symbolic");
       break;
     case SWIPE_ACTION_NONE:
       break;
