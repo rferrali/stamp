@@ -21,7 +21,9 @@
 
 #include <adwaita.h>
 #include <gio/gio.h>
+#include <gio/gunixoutputstream.h>
 #include <glib/gi18n.h>
+#include <glib/gstdio.h>
 
 struct _StampAttachmentButton {
   GtkBox parent_instance;
@@ -140,37 +142,107 @@ on_file_launched (GObject      *source,
     g_warning ("%s: %s (domain=%s, code=%d)", G_STRFUNC, error->message, g_quark_to_string (error->domain), error->code);
 }
 
+static gchar *open_dir = NULL;
+
 static void
-response_open_data_cb (AdwAlertDialog *dialog,
-                       gchar          *response,
-                       gpointer        user_data)
+cleanup_open_dir (void)
 {
-  StampAttachmentButton *self = STAMP_ATTACHMENT_BUTTON (user_data);
+  g_autoptr (GDir) dir = NULL;
+  const gchar *name;
+
+  if (!open_dir)
+    return;
+
+  dir = g_dir_open (open_dir, 0, NULL);
+  if (dir) {
+    while ((name = g_dir_read_name (dir)) != NULL) {
+      g_autofree char *child = g_build_filename (open_dir, name, NULL);
+      g_remove (child);
+    }
+  }
+
+  g_remove (open_dir);
+  g_clear_pointer (&open_dir, g_free);
+}
+
+static GFile *
+create_open_file (StampAttachmentButton  *self,
+                  GOutputStream         **out_stream,
+                  GError                **error)
+{
+  g_autofree char *name = NULL;
+  g_autofree char *tmpl = NULL;
+  gint fd;
+
+  if (!open_dir) {
+    g_autofree char *dir_tmpl = g_build_filename (g_get_user_cache_dir (), "stamp-attachments-XXXXXX", NULL);
+
+    g_mkdir_with_parents (g_get_user_cache_dir (), 0700);
+    if (!g_mkdtemp_full (dir_tmpl, 0700)) {
+      gint saved_errno = errno;
+
+      g_set_error (error, G_IO_ERROR, g_io_error_from_errno (saved_errno), "Could not create directory: %s", g_strerror (saved_errno));
+      return NULL;
+    }
+
+    open_dir = g_steal_pointer (&dir_tmpl);
+    atexit (cleanup_open_dir);
+  }
+
+  name = g_strdup (self->filename && *self->filename ? self->filename : "attachment");
+  g_strdelimit (name, G_DIR_SEPARATOR_S, '_');
+
+  tmpl = g_build_filename (open_dir, "XXXXXX-", NULL);
+  g_set_str (&tmpl, g_strconcat (tmpl, name, NULL));
+
+  fd = g_mkstemp_full (tmpl, O_WRONLY | O_CLOEXEC, 0600);
+  if (fd == -1) {
+    gint saved_errno = errno;
+
+    g_set_error (error, G_IO_ERROR, g_io_error_from_errno (saved_errno),
+                 "Could not create file: %s", g_strerror (saved_errno));
+    return NULL;
+  }
+
+  *out_stream = g_unix_output_stream_new (fd, TRUE);
+
+  return g_file_new_for_path (tmpl);
+}
+
+static void
+open_attachment (StampAttachmentButton *self)
+{
   GtkRoot *root = gtk_widget_get_root (GTK_WIDGET (self));
   g_autoptr (GtkFileLauncher) launcher = NULL;
+  g_autoptr (GOutputStream) stream = NULL;
   g_autoptr (GFile) file = NULL;
   g_autoptr (GError) error = NULL;
-  g_autoptr (GFileIOStream) stream = NULL;
-  g_autofree char *tmp = g_strdup_printf ("XXXXXX-%s", self->filename);
 
-  file = g_file_new_tmp (tmp, &stream, &error);
-  if (error) {
+  file = create_open_file (self, &stream, &error);
+  if (!file) {
     g_warning ("%s: Could not create temporary file: %s", G_STRFUNC, error->message);
     return;
   }
 
-  g_output_stream_write (g_io_stream_get_output_stream (G_IO_STREAM (stream)),
-                         g_bytes_get_data (self->data, NULL),
-                         g_bytes_get_size (self->data),
-                         NULL,
-                         &error);
+  if (self->mime_part) {
+    camel_data_wrapper_decode_to_output_stream_sync (CAMEL_DATA_WRAPPER (camel_medium_get_content (CAMEL_MEDIUM (self->mime_part))),
+                                                     stream,
+                                                     NULL,
+                                                     &error);
+  } else if (self->data) {
+    g_output_stream_write_all (stream, g_bytes_get_data (self->data, NULL), g_bytes_get_size (self->data), NULL, NULL, &error);
+  }
+
+  if (!error)
+    g_output_stream_close (stream, NULL, &error);
+
   if (error) {
-    g_warning ("%s: Could not write data to stream: %s", G_STRFUNC, error->message);
+    g_warning ("%s: Could not write attachment: %s", G_STRFUNC, error->message);
+    g_file_delete (file, NULL, NULL);
     return;
   }
 
   launcher = gtk_file_launcher_new (file);
-
   gtk_file_launcher_launch (launcher, GTK_WINDOW (root), NULL, on_file_launched, NULL);
 }
 
@@ -179,32 +251,7 @@ response_open_cb (AdwAlertDialog *dialog,
                   gchar          *response,
                   gpointer        user_data)
 {
-  StampAttachmentButton *self = STAMP_ATTACHMENT_BUTTON (user_data);
-  GtkRoot *root = gtk_widget_get_root (GTK_WIDGET (self));
-  g_autoptr (GtkFileLauncher) launcher = NULL;
-  g_autoptr (GFile) file = NULL;
-  g_autoptr (GError) error = NULL;
-  g_autoptr (GFileIOStream) stream = NULL;
-  g_autofree char *tmp = g_strdup_printf ("XXXXXX-%s", self->filename);
-
-  file = g_file_new_tmp (tmp, &stream, &error);
-  if (error) {
-    g_warning ("%s: Could not create temporary file: %s", G_STRFUNC, error->message);
-    return;
-  }
-
-  camel_data_wrapper_decode_to_output_stream_sync (CAMEL_DATA_WRAPPER (camel_medium_get_content (CAMEL_MEDIUM (self->mime_part))),
-                                                   g_io_stream_get_output_stream (G_IO_STREAM (stream)),
-                                                   NULL,
-                                                   &error);
-  if (error) {
-    g_warning ("%s: Could not decode mime to stream: %s", G_STRFUNC, error->message);
-    return;
-  }
-
-  launcher = gtk_file_launcher_new (file);
-
-  gtk_file_launcher_launch (launcher, GTK_WINDOW (root), NULL, on_file_launched, NULL);
+  open_attachment (STAMP_ATTACHMENT_BUTTON (user_data));
 }
 
 static void
@@ -238,7 +285,7 @@ on_open_activate (GAction  *action,
     adw_alert_dialog_set_default_response (ADW_ALERT_DIALOG (dialog), "open");
     adw_alert_dialog_set_close_response (ADW_ALERT_DIALOG (dialog), "cancel");
 
-    g_signal_connect_object (dialog, "response::open", G_CALLBACK (response_open_data_cb), self, G_CONNECT_DEFAULT);
+    g_signal_connect_object (dialog, "response::open", G_CALLBACK (response_open_cb), self, G_CONNECT_DEFAULT);
 
     adw_dialog_present (dialog, GTK_WIDGET (root));
   } else if (self->file) {
