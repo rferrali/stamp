@@ -36,6 +36,7 @@ struct _StampPreferences {
   AdwSwitchRow *autostart;
   AdwSwitchRow *always_show_images;
   AdwSwitchRow *bimi_images;
+  AdwSwitchRow *mark_read_automatically;
   AdwSpinRow *mark_read;
   AdwSwitchRow *play_incoming_sound;
   AdwSwitchRow *important_first;
@@ -123,6 +124,7 @@ stamp_preferences_class_init (StampPreferencesClass *klass)
   gtk_widget_class_bind_template_child (widget_class, StampPreferences, autostart);
   gtk_widget_class_bind_template_child (widget_class, StampPreferences, always_show_images);
   gtk_widget_class_bind_template_child (widget_class, StampPreferences, bimi_images);
+  gtk_widget_class_bind_template_child (widget_class, StampPreferences, mark_read_automatically);
   gtk_widget_class_bind_template_child (widget_class, StampPreferences, mark_read);
   gtk_widget_class_bind_template_child (widget_class, StampPreferences, play_incoming_sound);
   gtk_widget_class_bind_template_child (widget_class, StampPreferences, important_first);
@@ -275,6 +277,8 @@ stamp_preferences_init (StampPreferences *self)
   g_settings_bind_with_mapping (STAMP_SETTINGS_MAIL, STAMP_PREFS_MAIL_SWIPE_LEFT_ACTION, self->swipe_left_action, "selected", G_SETTINGS_BIND_DEFAULT,
                                 swipe_action_get_mapping, swipe_action_set_mapping, NULL, NULL);
   g_settings_bind (STAMP_SETTINGS_MAIL, STAMP_PREFS_MAIL_VERTICAL_VIEW, self->vertical_mail_view, "active", G_SETTINGS_BIND_DEFAULT);
+  g_settings_bind (STAMP_SETTINGS_MAIL, STAMP_PREFS_MAIL_MARK_READ_AUTOMATICALLY, self->mark_read_automatically, "active", G_SETTINGS_BIND_DEFAULT);
+  g_settings_bind (STAMP_SETTINGS_MAIL, STAMP_PREFS_MAIL_MARK_READ_AUTOMATICALLY, self->mark_read, "sensitive", G_SETTINGS_BIND_GET);
   g_settings_bind (STAMP_SETTINGS_MAIL, STAMP_PREFS_MAIL_MARK_READ_TIMEOUT, self->mark_read, "value", G_SETTINGS_BIND_DEFAULT);
 
   g_signal_connect_object (self->bimi_images, "notify::active", G_CALLBACK (on_bimi_images), self, G_CONNECT_DEFAULT);

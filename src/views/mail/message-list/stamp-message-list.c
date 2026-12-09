@@ -479,6 +479,9 @@ mark_visible_messages_as_read (StampMessageList *self)
 
   g_clear_handle_id (&self->mark_read_handler, g_source_remove);
 
+  if (!g_settings_get_boolean (STAMP_SETTINGS_MAIL, STAMP_PREFS_MAIL_MARK_READ_AUTOMATICALLY))
+    return;
+
   if (timeout <= 0) {
     mark_visible_messages_as_read_now (self);
     return;

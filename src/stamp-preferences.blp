@@ -32,6 +32,11 @@ template $StampPreferences: Adw.PreferencesDialog {
     Adw.PreferencesGroup reader_group {
       title: _("General");
 
+      Adw.SwitchRow mark_read_automatically {
+        title: _("Mark Mails Read Automatically");
+        subtitle: _("Mark mails read once they have been shown for the timeout");
+      }
+
       Adw.SpinRow mark_read {
         title: _("Mark Read Timeout");
 

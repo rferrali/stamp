@@ -94,6 +94,11 @@
         <summary>Load BIMI images</summary>
         <description>If enabled, all avatar images are loaded from BIMI TXT records.</description>
     </key>
+    <key type="b" name="mark-read-automatically">
+        <default>true</default>
+        <summary>Mark mails read automatically</summary>
+        <description>If enabled, mails are marked read once they have been shown for the mark read timeout.</description>
+    </key>
     <key type="d" name="mark-read-timeout">
         <default>1.0</default>
         <summary>Mark read timeout</summary>

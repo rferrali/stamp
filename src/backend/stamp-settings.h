@@ -46,6 +46,7 @@ G_BEGIN_DECLS
 #define STAMP_PREFS_MAIL_ALL_MAILBOXES_EXPANDED "all-mailboxes-expanded"
 #define STAMP_PREFS_MAIL_ALWAYS_SHOW_IMAGES   "always-show-images"
 #define STAMP_PREFS_MAIL_LOAD_BIMI_IMAGES     "load-bimi-images"
+#define STAMP_PREFS_MAIL_MARK_READ_AUTOMATICALLY "mark-read-automatically"
 #define STAMP_PREFS_MAIL_MARK_READ_TIMEOUT    "mark-read-timeout"
 #define STAMP_PREFS_MAIL_PLAY_INCOMING_SOUND  "play-incoming-sound"
 #define STAMP_PREFS_MAIL_IMPORTANT_FIRST      "important-first"
