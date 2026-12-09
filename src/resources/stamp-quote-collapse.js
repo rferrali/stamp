@@ -128,6 +128,7 @@
       return !n.nodeValue.trim();
 
     return n.nodeType === 1 &&
+           !n.matches("img,hr,table,pre,svg,video") &&
            !n.querySelector("img,hr,table,pre,svg,video") &&
            !n.textContent.trim();
   }
