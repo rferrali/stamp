@@ -323,34 +323,6 @@ build_message (StampComposer *self,
   if (self->type == STAMP_COMPOSER_REPLY || self->type == STAMP_COMPOSER_REPLY_ALL) {
     const gchar *msgid = camel_mime_message_get_message_id (self->orig_message);
     const gchar *refs = camel_medium_get_header (CAMEL_MEDIUM (self->orig_message), "References");
-    CamelDataWrapper *content;
-
-    content = camel_medium_get_content (CAMEL_MEDIUM (self->orig_message));
-    if (CAMEL_IS_MULTIPART (content)) {
-      CamelMultipart *mp = CAMEL_MULTIPART (content);
-      gint n = camel_multipart_get_number (mp);
-
-      for (gint i = 0; i < n; i++) {
-        CamelMimePart *multi_part = camel_multipart_get_part (mp, i);
-        CamelContentType *ctype = camel_mime_part_get_content_type (multi_part);
-
-        if (ctype) {
-          if (g_strcmp0 (ctype->type, "multipart") == 0 && g_strcmp0 (ctype->subtype, "related") == 0) {
-            gint nr;
-
-            nr = camel_multipart_get_number (CAMEL_MULTIPART (camel_medium_get_content (CAMEL_MEDIUM (multi_part))));
-            for (gint j = 0; j < nr; j++) {
-              CamelMimePart *img = camel_multipart_get_part (CAMEL_MULTIPART (camel_medium_get_content (CAMEL_MEDIUM (multi_part))), j);
-
-              if (camel_mime_part_get_content_id (img))
-                g_ptr_array_add (inline_images, g_object_ref (img));
-            }
-          } else if (g_strcmp0 (ctype->type, "image") == 0) {
-            g_ptr_array_add (inline_images, g_object_ref (multi_part));
-          }
-        }
-      }
-    }
 
     if (msgid)
       camel_medium_set_header (CAMEL_MEDIUM (message), "In-Reply-To", msgid);
@@ -2827,6 +2799,81 @@ add_original_attachments (StampComposer *self,
   gtk_revealer_set_reveal_child (GTK_REVEALER (self->attachment_revealer), TRUE);
 }
 
+static const StampMimeAttachment *
+find_cid_image (GList       *list,
+                const gchar *cid)
+{
+  for (GList *iter = list; iter; iter = g_list_next (iter)) {
+    StampMimeAttachment *att = iter->data;
+
+    if (att && att->data && g_strcmp0 (att->content_id, cid) == 0)
+      return att;
+  }
+
+  return NULL;
+}
+
+static gboolean
+replace_cid_image (const GMatchInfo *match_info,
+                   GString          *result,
+                   gpointer          user_data)
+{
+  StampMimeParser *parser = user_data;
+  g_autofree gchar *prefix = g_match_info_fetch (match_info, 1);
+  g_autofree gchar *quote = g_match_info_fetch (match_info, 2);
+  g_autofree gchar *escaped = g_match_info_fetch (match_info, 3);
+  g_autofree gchar *cid = g_uri_unescape_string (escaped, NULL);
+  g_autoptr (GList) inline_images = stamp_mime_parser_get_inline_images (parser);
+  g_autoptr (GList) attachments = stamp_mime_parser_get_attachments (parser);
+  const StampMimeAttachment *att;
+  g_autofree gchar *encoded = NULL;
+  const gchar *mime_type;
+
+  att = find_cid_image (inline_images, cid);
+  if (!att)
+    att = find_cid_image (attachments, cid);
+
+  if (!att) {
+    g_autofree gchar *match = g_match_info_fetch (match_info, 0);
+
+    g_string_append (result, match);
+    return FALSE;
+  }
+
+  mime_type = att->mime_type && g_str_has_prefix (att->mime_type, "image/") ? att->mime_type : "image/png";
+  encoded = g_base64_encode (g_bytes_get_data (att->data, NULL), g_bytes_get_size (att->data));
+  g_string_append_printf (result, "%s%sdata:%s;base64,%s%s", prefix, quote, mime_type, encoded, quote);
+
+  return FALSE;
+}
+
+static gchar *
+resolve_cid_images (StampComposer    *self,
+                    CamelMimeMessage *message,
+                    const gchar      *html)
+{
+  g_autoptr (StampMimeParser) parser = NULL;
+  g_autoptr (GRegex) regex = NULL;
+  g_autoptr (GError) error = NULL;
+  gchar *result;
+
+  if (!html || !strstr (html, "cid:"))
+    return g_strdup (html);
+
+  parser = stamp_mime_parser_new (CAMEL_SESSION (self->session));
+  stamp_mime_parser_parse (parser, message, self->cancellable, NULL);
+
+  regex = g_regex_new ("(<img\\b[^>]*?\\bsrc\\s*=\\s*)([\"'])cid:([^\"']+)\\2",
+                       G_REGEX_CASELESS, 0, NULL);
+  result = g_regex_replace_eval (regex, html, -1, 0, 0, replace_cid_image, parser, &error);
+  if (!result) {
+    g_warning ("Could not resolve inline images: %s", error->message);
+    return g_strdup (html);
+  }
+
+  return result;
+}
+
 static void
 stamp_composer_set_quote_content (StampComposer          *self,
                                   StampComposerType       type,
@@ -2866,6 +2913,9 @@ stamp_composer_set_quote_content (StampComposer          *self,
 
   if (content_to_quote) {
     g_autoptr (GString) message_content = g_string_new ("");
+    g_autofree gchar *resolved_content = resolve_cid_images (self, message, content_to_quote);
+
+    content_to_quote = resolved_content;
 
     if (type == STAMP_COMPOSER_DRAFT || type == STAMP_COMPOSER_TEMPLATE) {
       CamelInternetAddress *to = camel_mime_message_get_recipients (message, CAMEL_RECIPIENT_TYPE_TO);
