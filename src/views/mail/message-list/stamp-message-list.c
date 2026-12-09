@@ -964,6 +964,16 @@ find_message_item (StampMessageList *self,
 }
 
 void
+stamp_message_list_activate_current_action (StampMessageList *self,
+                                            const gchar      *action_name)
+{
+  GtkWidget *child = find_message_item (self, NULL);
+
+  if (child)
+    gtk_widget_activate_action (child, action_name, NULL);
+}
+
+void
 stamp_message_list_compose (StampMessageList  *self,
                             StampComposerType  type,
                             GVariant          *parameter)

@@ -2689,6 +2689,8 @@ on_mark_starred (GSimpleAction *action,
   StampConversationItem *item = NULL;
 
   item = STAMP_CONVERSATION_ITEM (gtk_single_selection_get_selected_item (GTK_SINGLE_SELECTION (self->single_selection)));
+  if (!item)
+    return;
 
   stamp_conversation_item_set_flagged (item, TRUE);
   update_actions (self);
@@ -2703,6 +2705,8 @@ on_mark_unstarred (GSimpleAction *action,
   StampConversationItem *item = NULL;
 
   item = STAMP_CONVERSATION_ITEM (gtk_single_selection_get_selected_item (GTK_SINGLE_SELECTION (self->single_selection)));
+  if (!item)
+    return;
 
   stamp_conversation_item_set_flagged (item, FALSE);
   update_actions (self);
@@ -3051,6 +3055,10 @@ stamp_conversation_list_mark_read (StampConversationList *self,
   } else {
     if (!node) {
       StampConversationItem *item = STAMP_CONVERSATION_ITEM (gtk_single_selection_get_selected_item (GTK_SINGLE_SELECTION (self->single_selection)));
+
+      if (!item)
+        return;
+
       node = stamp_conversation_item_get_node (item);
     }
     g_ptr_array_add (node_array, node);
@@ -3101,6 +3109,10 @@ stamp_conversation_list_mark_unread (StampConversationList *self,
   } else {
     if (!node) {
       StampConversationItem *item = STAMP_CONVERSATION_ITEM (gtk_single_selection_get_selected_item (GTK_SINGLE_SELECTION (self->single_selection)));
+
+      if (!item)
+        return;
+
       node = stamp_conversation_item_get_node (item);
     }
     g_ptr_array_add (node_array, node);

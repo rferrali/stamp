@@ -606,6 +606,66 @@ on_refresh (GSimpleAction *action,
 }
 
 static void
+on_mark_read_current (GSimpleAction *action,
+                      GVariant      *parameter,
+                      gpointer       user_data)
+{
+  StampMailView *self = STAMP_MAIL_VIEW (user_data);
+
+  stamp_conversation_list_mark_read (self->conversation_list, NULL);
+}
+
+static void
+on_mark_unread_current (GSimpleAction *action,
+                        GVariant      *parameter,
+                        gpointer       user_data)
+{
+  StampMailView *self = STAMP_MAIL_VIEW (user_data);
+
+  stamp_conversation_list_mark_unread (self->conversation_list, NULL);
+}
+
+static void
+on_mark_flag_current (GSimpleAction *action,
+                      GVariant      *parameter,
+                      gpointer       user_data)
+{
+  StampMailView *self = STAMP_MAIL_VIEW (user_data);
+
+  gtk_widget_activate_action (GTK_WIDGET (self->conversation_list), "conversation-list.mark-starred", NULL);
+}
+
+static void
+on_mark_unflag_current (GSimpleAction *action,
+                        GVariant      *parameter,
+                        gpointer       user_data)
+{
+  StampMailView *self = STAMP_MAIL_VIEW (user_data);
+
+  gtk_widget_activate_action (GTK_WIDGET (self->conversation_list), "conversation-list.mark-unstarred", NULL);
+}
+
+static void
+on_print_current (GSimpleAction *action,
+                  GVariant      *parameter,
+                  gpointer       user_data)
+{
+  StampMailView *self = STAMP_MAIL_VIEW (user_data);
+
+  stamp_message_list_activate_current_action (self->message_list, "message-list-item.print");
+}
+
+static void
+on_view_source (GSimpleAction *action,
+                GVariant      *parameter,
+                gpointer       user_data)
+{
+  StampMailView *self = STAMP_MAIL_VIEW (user_data);
+
+  stamp_message_list_activate_current_action (self->message_list, "message-list-item.view-source");
+}
+
+static void
 on_toggle_collapsed (GSimpleAction *action,
                      GVariant      *parameter,
                      gpointer       user_data)
@@ -634,6 +694,12 @@ static const GActionEntry stamp_mail_view_action_entries[] = {
   { .name = "undo-trash", .activate = on_undo_trash },
   { .name = "junk", .activate = on_junk },
   { .name = "refresh", .activate = on_refresh },
+  { .name = "mark-read-current", .activate = on_mark_read_current },
+  { .name = "mark-unread-current", .activate = on_mark_unread_current },
+  { .name = "mark-flag-current", .activate = on_mark_flag_current },
+  { .name = "mark-unflag-current", .activate = on_mark_unflag_current },
+  { .name = "print-current", .activate = on_print_current },
+  { .name = "view-source", .activate = on_view_source },
   { .name = "archive", .activate = on_archive },
   { .name = "toggle-collapsed", .activate = on_toggle_collapsed },
 };
@@ -715,15 +781,15 @@ static const Shortcut MailShortcuts[] = {
   { "mail.reply-all-current", "<primary><shift>r" },
   { "mail.reply-current", "<primary>r" },
   { "mail.mark-flag-current", "<primary>s" },
-  { "mail.mark-read-current", "<primary><shift>i" },
+  { "mail.mark-read-current", "<primary>i" },
   { "mail.mark-unflag-current", "<primary><shift>s" },
-  { "mail.mark-unread-current", "<primary><shift>u" },
+  { "mail.mark-unread-current", "<primary><shift>i" },
   { "mail.print-current", "<primary>p" },
   { "mail.trash", "<primary>d" },
   { "mail.junk", "<primary>j" },
   { "mail.trash", "Delete" },
   { "mail.undo-trash", "<primary>z" },
-  { "mail.view-source", "<primary>s" },
+  { "mail.view-source", "<primary>u" },
   { "mail.refresh", "F5" },
   { "mail.toggle-collapsed", "F9" },
 };
