@@ -2810,6 +2810,8 @@ stamp_composer_set_quote_content (StampComposer          *self,
       CamelInternetAddress *to = camel_mime_message_get_recipients (message, CAMEL_RECIPIENT_TYPE_TO);
       CamelInternetAddress *cc = camel_mime_message_get_recipients (message, CAMEL_RECIPIENT_TYPE_CC);
       g_autofree char *formatted_from = camel_address_format (CAMEL_ADDRESS (from));
+      g_autofree char *escaped_from = g_markup_escape_text (formatted_from ? formatted_from : "", -1);
+      g_autofree char *escaped_subject = g_markup_escape_text (subject ? subject : "", -1);
       g_autoptr (GDateTime) when = NULL;
       g_autofree char *date_received = NULL;
       gchar *date_format = _("%a, %b %-e, %Y at %-l:%M %p");
@@ -2862,7 +2864,7 @@ stamp_composer_set_quote_content (StampComposer          *self,
             gtk_toggle_button_set_active (GTK_TOGGLE_BUTTON (self->toggle), TRUE);
         }
 
-        who = formatted_from;
+        who = escaped_from;
 
         g_string_append (message_content, "<div id=\"mail-quote\">");
         g_string_append_printf (message_content, _("On %s, %s wrote:"), date_received, who);
@@ -2872,8 +2874,8 @@ stamp_composer_set_quote_content (StampComposer          *self,
         g_string_append (message_content, "<div id=\"mail-quote\">");
         g_string_append_printf (message_content, _("---------- Forwarded message ----------"));
         g_string_append_printf (message_content, "<br/><br/>");
-        g_string_append_printf (message_content, _("From: %s<br/>"), formatted_from);
-        g_string_append_printf (message_content, _("Subject: %s<br/>"), camel_message_info_get_subject (info));
+        g_string_append_printf (message_content, _("From: %s<br/>"), escaped_from);
+        g_string_append_printf (message_content, _("Subject: %s<br/>"), escaped_subject);
         g_string_append_printf (message_content, _("Date: %s<br/>"), date_received);
 
         g_string_append_printf (message_content, "<br/><br/>");
