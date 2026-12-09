@@ -241,6 +241,42 @@ on_format_state (WebKitUserContentManager *manager,
   g_simple_action_set_enabled (G_SIMPLE_ACTION (g_action_map_lookup_action (G_ACTION_MAP (self->actions), "redo")), jsc_value_to_boolean (redo));
 }
 
+static void
+on_clipboard_texture (GObject      *source,
+                      GAsyncResult *result,
+                      gpointer      user_data)
+{
+  g_autoptr (StampRichTextEditor) self = user_data;
+  g_autoptr (GdkTexture) texture = NULL;
+  g_autoptr (GBytes) png = NULL;
+  g_autofree gchar *encoded = NULL;
+  g_autofree gchar *script = NULL;
+
+  texture = gdk_clipboard_read_texture_finish (GDK_CLIPBOARD (source), result, NULL);
+  if (!texture || self->disposed)
+    return;
+
+  png = gdk_texture_save_to_png_bytes (texture);
+  encoded = g_base64_encode (g_bytes_get_data (png, NULL), g_bytes_get_size (png));
+  script = g_strdup_printf ("window.stampEditorInsertImage('data:image/png;base64,%s');", encoded);
+
+  webkit_web_view_evaluate_javascript (WEBKIT_WEB_VIEW (self->web_view), script, -1,
+                                       NULL, NULL, self->cancellable, NULL, NULL);
+}
+
+static void
+on_paste_image (WebKitUserContentManager *manager,
+                JSCValue                 *value,
+                StampRichTextEditor      *self)
+{
+  GdkClipboard *clipboard = gtk_widget_get_clipboard (GTK_WIDGET (self->web_view));
+
+  if (self->disposed)
+    return;
+
+  gdk_clipboard_read_texture_async (clipboard, self->cancellable, on_clipboard_texture, g_object_ref (self));
+}
+
 static void apply_pending_html (StampRichTextEditor *self);
 
 static void
@@ -415,6 +451,8 @@ stamp_rich_text_editor_init (StampRichTextEditor *self)
   g_signal_connect_object (manager, "script-message-received::stampEditorState", G_CALLBACK (on_format_state), self, G_CONNECT_DEFAULT);
   webkit_user_content_manager_register_script_message_handler (manager, "stampEditorChanged", NULL);
   webkit_user_content_manager_register_script_message_handler (manager, "stampEditorState", NULL);
+  g_signal_connect_object (manager, "script-message-received::stampEditorPasteImage", G_CALLBACK (on_paste_image), self, G_CONNECT_DEFAULT);
+  webkit_user_content_manager_register_script_message_handler (manager, "stampEditorPasteImage", NULL);
   script = g_resources_lookup_data ("/org/tabos/stamp/stamp-rich-text-editor.js", G_RESOURCE_LOOKUP_FLAGS_NONE, NULL);
   user_script = webkit_user_script_new (g_bytes_get_data (script, NULL), WEBKIT_USER_CONTENT_INJECT_TOP_FRAME,
                                         WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_END, NULL, NULL);

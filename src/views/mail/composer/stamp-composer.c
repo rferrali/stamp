@@ -208,14 +208,82 @@ update_save_template_action (StampComposer *self)
   g_simple_action_set_enabled (G_SIMPLE_ACTION (action), stamp_account_get_mail_templates_folder (account) != NULL);
 }
 
+typedef struct {
+  GPtrArray *parts;
+  GHashTable *cids;
+} InlineImages;
+
+static gboolean
+replace_data_image (const GMatchInfo *match_info,
+                    GString          *result,
+                    gpointer          user_data)
+{
+  InlineImages *images = user_data;
+  g_autofree gchar *prefix = g_match_info_fetch (match_info, 1);
+  g_autofree gchar *quote = g_match_info_fetch (match_info, 2);
+  g_autofree gchar *mime_type = g_match_info_fetch (match_info, 3);
+  g_autofree gchar *data = g_match_info_fetch (match_info, 4);
+  const gchar *cid = g_hash_table_lookup (images->cids, data);
+
+  if (!cid) {
+    g_autoptr (CamelMimePart) part = camel_mime_part_new ();
+    g_autofree gchar *subtype = NULL;
+    g_autofree gchar *filename = NULL;
+    g_autofree guchar *decoded = NULL;
+    gsize len = 0;
+
+    decoded = g_base64_decode (data, &len);
+    if (!decoded || len == 0) {
+      g_autofree gchar *match = g_match_info_fetch (match_info, 0);
+
+      g_string_append (result, match);
+      return FALSE;
+    }
+
+    subtype = g_strdup (strchr (mime_type, '/') + 1);
+    filename = g_strdup_printf ("image%u.%s", images->parts->len + 1, subtype);
+
+    camel_mime_part_set_content (part, (const gchar *)decoded, len, mime_type);
+    camel_mime_part_set_encoding (part, CAMEL_TRANSFER_ENCODING_BASE64);
+    camel_mime_part_set_disposition (part, "inline");
+    camel_mime_part_set_filename (part, filename);
+    camel_mime_part_set_content_id (part, NULL);
+
+    cid = camel_mime_part_get_content_id (part);
+    g_hash_table_insert (images->cids, g_strdup (data), g_strdup (cid));
+    cid = g_hash_table_lookup (images->cids, data);
+    g_ptr_array_add (images->parts, g_steal_pointer (&part));
+  }
+
+  g_string_append_printf (result, "%s%scid:%s%s", prefix, quote, cid, quote);
+
+  return FALSE;
+}
+
+static gchar *
+extract_inline_images (const gchar *body_html,
+                       GPtrArray   *parts)
+{
+  g_autoptr (GRegex) regex = NULL;
+  g_autoptr (GHashTable) cids = g_hash_table_new_full (g_str_hash, g_str_equal, g_free, g_free);
+  InlineImages images = { parts, cids };
+
+  regex = g_regex_new ("(<img\\b[^>]*?\\bsrc\\s*=\\s*)([\"'])data:(image/[a-zA-Z0-9.+-]+);base64,([A-Za-z0-9+/=\\s]+)\\2",
+                       G_REGEX_CASELESS | G_REGEX_OPTIMIZE, 0, NULL);
+
+  return g_regex_replace_eval (regex, body_html, -1, 0, 0, replace_data_image, &images, NULL);
+}
+
 static CamelMimeMessage *
 build_message (StampComposer *self,
-               const gchar   *body_html,
+               const gchar   *body_html_in,
                const gchar   *body_plain)
 {
-  CamelMimePart *part;
+  g_autoptr (CamelMimePart) part = NULL;
   CamelMultipart *body;
   CamelMimeMessage *message;
+  g_autoptr (GPtrArray) inline_images = g_ptr_array_new_with_free_func (g_object_unref);
+  g_autofree gchar *body_html = extract_inline_images (body_html_in, inline_images);
   g_autoptr (CamelStream) stream_mem = camel_stream_mem_new_with_buffer (body_html, strlen (body_html));
   g_autoptr (CamelStream) stream_filter = camel_stream_filter_new (stream_mem);
   g_autoptr (CamelDataWrapper) html = camel_data_wrapper_new ();
@@ -247,9 +315,6 @@ build_message (StampComposer *self,
   part = camel_mime_part_new ();
   camel_medium_set_content (CAMEL_MEDIUM (part), CAMEL_DATA_WRAPPER (html));
   camel_mime_part_set_encoding (part, CAMEL_TRANSFER_ENCODING_QUOTEDPRINTABLE);
-  camel_multipart_add_part (body, part);
-
-  g_clear_object (&part);
 
   message = camel_mime_message_new ();
   camel_mime_message_set_subject (message, gtk_editable_get_text (GTK_EDITABLE (self->subject)));
@@ -278,10 +343,10 @@ build_message (StampComposer *self,
               CamelMimePart *img = camel_multipart_get_part (CAMEL_MULTIPART (camel_medium_get_content (CAMEL_MEDIUM (multi_part))), j);
 
               if (camel_mime_part_get_content_id (img))
-                camel_multipart_add_part (body, img);
+                g_ptr_array_add (inline_images, g_object_ref (img));
             }
           } else if (g_strcmp0 (ctype->type, "image") == 0) {
-            camel_multipart_add_part (body, multi_part);
+            g_ptr_array_add (inline_images, g_object_ref (multi_part));
           }
         }
       }
@@ -296,6 +361,23 @@ build_message (StampComposer *self,
       camel_medium_set_header (CAMEL_MEDIUM (message), "References", newrefs);
     }
   }
+
+  if (inline_images->len > 0) {
+    g_autoptr (CamelMultipart) related = camel_multipart_new ();
+    g_autoptr (CamelMimePart) related_part = camel_mime_part_new ();
+
+    camel_data_wrapper_set_mime_type (CAMEL_DATA_WRAPPER (related), "multipart/related; type=\"text/html\"");
+    camel_multipart_set_boundary (related, NULL);
+    camel_multipart_add_part (related, part);
+
+    for (guint i = 0; i < inline_images->len; i++)
+      camel_multipart_add_part (related, inline_images->pdata[i]);
+
+    camel_medium_set_content (CAMEL_MEDIUM (related_part), CAMEL_DATA_WRAPPER (related));
+    g_set_object (&part, related_part);
+  }
+
+  camel_multipart_add_part (body, part);
 
   if (self->attachments) {
     g_autoptr (CamelMultipart) mixed = camel_multipart_new ();

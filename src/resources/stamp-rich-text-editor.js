@@ -59,14 +59,34 @@ document.body.addEventListener('keyup', (e) => {
   }
 }, true);
 
+function insertImage(url) {
+  const img = document.createElement('img');
+  img.src = url;
+  img.style.maxWidth = '100%';
+  document.execCommand('insertHTML', false, img.outerHTML);
+}
+
+window.stampEditorInsertImage = (url) => {
+  editor.focus();
+  insertImage(url);
+  window.webkit.messageHandlers.stampEditorChanged.postMessage('');
+};
+
 document.addEventListener('paste', (e) => {
   const data = e.clipboardData;
   if (!data) return;
 
   const html = data.getData('text/html');
   const text = data.getData('text/plain');
+  const images = Array.from(data.files || []).filter((file) => file.type.startsWith('image/'));
 
   e.preventDefault();
+
+  const htmlHasText = html && new DOMParser().parseFromString(html, 'text/html').body.textContent.trim() !== '';
+  if ((images.length && !htmlHasText) || (!html && !text)) {
+    window.webkit.messageHandlers.stampEditorPasteImage.postMessage('');
+    return;
+  }
 
   if (!html) {
     text.replace(/\r\n?/g, '\n').split('\n').forEach((line, i) => {
