@@ -14,12 +14,6 @@
 | [`feature/contact-completion-mail-history`](https://github.com/rferrali/stamp/compare/fork-base...feature/contact-completion-mail-history) | When recipient completion searches the mail history, it suggests the people you sent mail to (To/Cc), not only people who wrote to you, and it reads every address in a header, not just the first. | [#275](https://gitlab.gnome.org/jbrummer/stamp/-/work_items/275) (follow-up to [#245](https://gitlab.gnome.org/jbrummer/stamp/-/work_items/245), whose other half upstream fixed) |
 | [`local/fork`](https://github.com/rferrali/stamp/compare/fork-base...local/fork) | Fork-only, never meant for upstream: this README and `local-rebuild-mine.sh`. | — |
 
-Parked, kept but not merged into `mine`:
-
-| Branch | Change | Upstream |
-|---|---|---|
-| [`parked/mime-alternative`](https://github.com/rferrali/stamp/compare/fork-base...parked/mime-alternative) | A mail with a version of its text Stamp cannot show, such as Gmail's AMP version, no longer gets it as an extra attachment. Parked to see how upstream's own fix for the rest of the issue does without it. | [#274](https://gitlab.gnome.org/jbrummer/stamp/-/work_items/274) (closed) |
-
 ### Working on the fork
 
 Each change gets its own branch, cut from `fork-base` and named `feature/…`, `fix/…`, or `local/…` for fork-only material. Renaming a branch to `parked/…` keeps it but leaves it out of `mine`; it is not rebased while parked:
