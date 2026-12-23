@@ -148,6 +148,10 @@
           "type": "git",
           "url": "https://gitlab.gnome.org/GNOME/evolution-data-server.git",
           "branch": "master"
+        },
+        {
+          "type": "patch",
+          "path": "../build-aux/evolution-data-server-goa-password.patch"
         }
       ],
       "modules": [
